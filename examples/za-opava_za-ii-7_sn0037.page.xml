@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Metadata>
+    <Creator>czarch 0.2.0</Creator>
+    <Created>2026-11-30T05:16:27+00:00</Created>
+    <LastChange>2026-11-30T05:16:27+00:00</LastChange>
+    <Comments>URI=czarch:za-opava:dd4acd7737c68136:35b157ca:120f9b45c5a:-7333:sn:37 | Permalink=https://digi.archives.cz/da/permalink/dd4acd7737c68136:35b157ca:120f9b45c5a:-7333</Comments>
+  </Metadata>
+  <Page imageFilename="czarch:za-opava:dd4acd7737c68136:35b157ca:120f9b45c5a:-7333:sn:37" imageWidth="3000" imageHeight="2200">
+    <TextRegion id="reg_1_ent_4260b24a3a95" custom="structure {type:entry; record_type:O; tier:T1; q_score:0.420; entry_uid:ent_4260b24a3a95;}">
+      <Coords points="60,44 2940,44 2940,2090 60,2090"/>
+      <TextLine id="tl_1_1">
+        <Coords points="60,44 2940,44 2940,2090 60,2090"/>
+        <TextEquiv conf="0.420">
+          <Unicode>Josef Veneš (*1884) × Barbora Fišarová (*1881) — Matriční zápis sňatku na čp. 5: dělník Josef Veneš (* 12. 2. 1884 Dlouhomilov, syn podruha Františka Veneše a Františky roz. Dvořákové) si bere Barboru Fišarovou z Kosova.</Unicode>
+        </TextEquiv>
+      </TextLine>
+      <TextEquiv conf="0.420">
+        <Unicode>Josef Veneš (*1884) × Barbora Fišarová (*1881) — Matriční zápis sňatku na čp. 5: dělník Josef Veneš (* 12. 2. 1884 Dlouhomilov, syn podruha Františka Veneše a Františky roz. Dvořákové) si bere Barboru Fišarovou z Kosova.</Unicode>
+      </TextEquiv>
+    </TextRegion>
+    <TextRegion id="reg_2_ent_c92e93008341" custom="structure {type:entry; record_type:O; tier:T1; q_score:0.590; entry_uid:ent_c92e93008341;}">
+      <Coords points="60,44 2940,44 2940,2090 60,2090"/>
+      <TextLine id="tl_2_1">
+        <Coords points="60,44 2940,44 2940,2090 60,2090"/>
+        <TextEquiv conf="0.590">
+          <Unicode>Jakub Riedl — Dne 8. července 1907 se v Dlouhomilově oženil nádeník Jakub Riedl (* 25. 7. 1867 v Šumvaldě, syn Konráda Riedla a Terezie roz. Niklové) s Annou Foitovou (* 25. 7. 1861 v Dlouhomilově, dcerou výměníka Antonína Foita a Magdaleny roz. Kuntscharové).</Unicode>
+        </TextEquiv>
+      </TextLine>
+      <TextEquiv conf="0.590">
+        <Unicode>Jakub Riedl — Dne 8. července 1907 se v Dlouhomilově oženil nádeník Jakub Riedl (* 25. 7. 1867 v Šumvaldě, syn Konráda Riedla a Terezie roz. Niklové) s Annou Foitovou (* 25. 7. 1861 v Dlouhomilově, dcerou výměníka Antonína Foita a Magdaleny roz. Kuntscharové).</Unicode>
+      </TextEquiv>
+    </TextRegion>
+  </Page>
+</PcGts>

@@ -1,0 +1,70 @@
+<?xml version='1.0' encoding='utf-8'?>
+<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Description>
+    <MeasurementUnit>pixel</MeasurementUnit>
+    <sourceImageInformation>
+      <fileName>czarch:soa-zamrsk:f60944b0-189c-4af2-a4c9-705055a84f4e:sn:265</fileName>
+      <fileIdentifier fileIdentifierLocation="https://aron.vychodoceskearchivy.cz/apu/f60944b0-189c-4af2-a4c9-705055a84f4e">czarch:soa-zamrsk:f60944b0-189c-4af2-a4c9-705055a84f4e:sn:265</fileIdentifier>
+    </sourceImageInformation>
+    <OCRProcessing ID="OCR_CZARCH">
+      <ocrProcessingStep>
+        <processingDateTime>2026-11-30T05:16:19+00:00</processingDateTime>
+        <processingStepSettings>czarch CC0-1.0 | min_tier=T1 | coords=virtual-3000x2200 | wc=Q-Score</processingStepSettings>
+        <processingSoftware>
+          <softwareCreator>czarch</softwareCreator>
+          <softwareName>czarch Exporter</softwareName>
+          <softwareVersion>0.2.0</softwareVersion>
+        </processingSoftware>
+      </ocrProcessingStep>
+    </OCRProcessing>
+  </Description>
+  <Layout>
+    <Page ID="PAGE_1" WIDTH="3000" HEIGHT="2200" PHYSICAL_IMG_NR="265">
+      <PrintSpace ID="PS_1" HPOS="0" VPOS="0" WIDTH="3000" HEIGHT="2200">
+        <TextBlock ID="TB_1_ent_e17b83149f3a" HPOS="60" VPOS="44" WIDTH="2880" HEIGHT="2046">
+          <TextLine ID="TL_1_1" HPOS="60" VPOS="44" WIDTH="2880" HEIGHT="682">
+            <String ID="STR_1_1_0" CONTENT="[Sčítací" WC="0.800" HPOS="60" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="300"/>
+            <String ID="STR_1_1_1" CONTENT="arch" WC="0.800" HPOS="300" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="540"/>
+            <String ID="STR_1_1_2" CONTENT="1921" WC="0.800" HPOS="540" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="780"/>
+            <String ID="STR_1_1_3" CONTENT="|" WC="0.800" HPOS="780" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1020"/>
+            <String ID="STR_1_1_4" CONTENT="České" WC="0.800" HPOS="1020" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1260"/>
+            <String ID="STR_1_1_5" CONTENT="Petrovice" WC="0.800" HPOS="1260" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1500"/>
+            <String ID="STR_1_1_6" CONTENT="čp." WC="0.800" HPOS="1500" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1740"/>
+            <String ID="STR_1_1_7" CONTENT="150" WC="0.800" HPOS="1740" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1980"/>
+            <String ID="STR_1_1_8" CONTENT="|" WC="0.800" HPOS="1980" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2220"/>
+            <String ID="STR_1_1_9" CONTENT="15." WC="0.800" HPOS="2220" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2460"/>
+            <String ID="STR_1_1_10" CONTENT="2." WC="0.800" HPOS="2460" VPOS="44" WIDTH="240" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2700"/>
+            <String ID="STR_1_1_11" CONTENT="1921]" WC="0.800" HPOS="2700" VPOS="44" WIDTH="240" HEIGHT="682"/>
+          </TextLine>
+          <TextLine ID="TL_1_2" HPOS="60" VPOS="726" WIDTH="2880" HEIGHT="682">
+            <String ID="STR_1_2_0" CONTENT="[Majitel" WC="0.800" HPOS="60" VPOS="726" WIDTH="720" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="726" HPOS="780"/>
+            <String ID="STR_1_2_1" CONTENT="domu]" WC="0.800" HPOS="780" VPOS="726" WIDTH="720" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="726" HPOS="1500"/>
+            <String ID="STR_1_2_2" CONTENT="Baier" WC="0.800" HPOS="1500" VPOS="726" WIDTH="720" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="726" HPOS="2220"/>
+            <String ID="STR_1_2_3" CONTENT="Antonín" WC="0.800" HPOS="2220" VPOS="726" WIDTH="720" HEIGHT="682"/>
+          </TextLine>
+          <TextLine ID="TL_1_3" HPOS="60" VPOS="1408" WIDTH="2880" HEIGHT="682">
+            <String ID="STR_1_3_0" CONTENT="[Stav" WC="0.800" HPOS="60" VPOS="1408" WIDTH="960" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="1408" HPOS="1020"/>
+            <String ID="STR_1_3_1" CONTENT="domu]" WC="0.800" HPOS="1020" VPOS="1408" WIDTH="960" HEIGHT="682"/>
+            <SP WIDTH="4" VPOS="1408" HPOS="1980"/>
+            <String ID="STR_1_3_2" CONTENT="Neobýván" WC="0.800" HPOS="1980" VPOS="1408" WIDTH="960" HEIGHT="682"/>
+          </TextLine>
+        </TextBlock>
+      </PrintSpace>
+    </Page>
+  </Layout>
+</alto>

@@ -1,0 +1,14 @@
+{
+  "medelske_scitani_1921_cp35_byt6": {
+    "boxes": [[0.04, 0.08, 0.96, 0.65]],
+    "page_box": [0.04, 0.08, 0.96, 0.65],
+    "status": "ok",
+    "note": ""
+  },
+  "holice_krest_jan_novak_1890": {
+    "boxes": [[0.03, 0.25, 0.97, 0.48]],
+    "page_box": [0.03, 0.25, 0.97, 0.48],
+    "status": "ok",
+    "note": ""
+  }
+}

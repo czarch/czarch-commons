@@ -1,0 +1,193 @@
+{
+  "@context": "http://iiif.io/api/presentation/3/context.json",
+  "id": "urn:czarch:annotations:czarch:soa-zamrsk:cb9cbdda-5e69-49d4-a2db-62e9b3987aae",
+  "type": "AnnotationPage",
+  "label": {
+    "cs": [
+      "sign. 23-5"
+    ]
+  },
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "items": [
+    {
+      "id": "urn:czarch:annotation:ent_ae9595360ba9",
+      "type": "Annotation",
+      "motivation": "transcribing",
+      "target": "czarch:soa-zamrsk:cb9cbdda-5e69-49d4-a2db-62e9b3987aae:sn:30#xywh=percent:2.0,2.0,96.0,93.0",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Epidemie 'Hitziges Fieber' (např. čp. 137 rodina Floriana Wagnera: Florian †4. 5. 1806, Veronika †22. 6. 1806, Theresia †6. 8. 1806; čp. 113 Theresia a Ignatz Vogelovi †12. 8. a 15. 8. 1806); 8. 7. 1806 čp. 20 Anton Langer 'ein Invalid von Joseph Colloredo'schen Regiment aus dem Spitalle, auf das Anverlangen der Eltern entlassen' (27 let, Lungensucht, Blattern u. Leibschaden); 27. 10. 1806 čp. 111 Barbara Täuberová 'zu Tschihak' ('Dissenterie', odkaz na Sterbbuch für Tschihak tom. I, pag. 5).",
+          "format": "text/plain",
+          "purpose": "transcribing"
+        },
+        {
+          "type": "TextualBody",
+          "value": "Epidemie 'Hitziges Fieber' (např. čp. 137 rodina Floriana Wagnera: Florian †4. 5. 1806, Veronika †22. 6. 1806, Theresia †6. 8. 1806; čp. 113 Theresia a Ignatz Vogelovi †12. 8. a 15. 8. 1806); 8. 7. 1806 čp. 20 Anton Langer 'ein Invalid von Joseph Colloredo'schen Regiment aus dem Spitalle, auf das Anverlangen der Eltern entlassen' (27 let, Lungensucht, Blattern u. Leibschaden); 27. 10. 1806 čp. 111",
+          "format": "text/plain",
+          "language": "cs",
+          "purpose": "translating"
+        }
+      ],
+      "czarch": {
+        "entry_uid": "ent_ae9595360ba9",
+        "scan_index": 30,
+        "record_type": "Z",
+        "tier": "T1",
+        "q_score": 0.72,
+        "has_dispute": false,
+        "permalink": "https://aron.vychodoceskearchivy.cz/apu/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/dao/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/file/70e29f57-489e-4ab9-a445-1fe929778b18"
+      }
+    },
+    {
+      "id": "urn:czarch:annotation:ent_77f53f47f4ef",
+      "type": "Annotation",
+      "motivation": "transcribing",
+      "target": "czarch:soa-zamrsk:cb9cbdda-5e69-49d4-a2db-62e9b3987aae:sn:31#xywh=percent:2.0,2.0,96.0,93.0",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "čp. 27 Anton Wagner, Schullehrer (42 let, Gallfieber) s dlouhým německým nekrologem lokalisty Josepha Ullricha ('Dem wegen seiner Rechtschaffenheit und besonders pünktlicher und gewissenhaffter Erfüllung seiner Amtspflichten nicht allein die ganze Gemeinde, sondern allen die ihn kannten...').",
+          "format": "text/plain",
+          "purpose": "transcribing"
+        },
+        {
+          "type": "TextualBody",
+          "value": "čp. 27 Anton Wagner, Schullehrer (42 let, Gallfieber) s dlouhým německým nekrologem lokalisty Josepha Ullricha ('Dem wegen seiner Rechtschaffenheit und besonders pünktlicher und gewissenhaffter Erfüllung seiner Amtspflichten nicht allein die ganze Gemeinde, sondern allen die ihn kannten...').",
+          "format": "text/plain",
+          "language": "cs",
+          "purpose": "translating"
+        }
+      ],
+      "czarch": {
+        "entry_uid": "ent_77f53f47f4ef",
+        "scan_index": 31,
+        "record_type": "Z",
+        "tier": "T1",
+        "q_score": 0.72,
+        "has_dispute": false,
+        "permalink": "https://aron.vychodoceskearchivy.cz/apu/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/dao/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/file/57dd35f7-55e5-4dff-80f7-77a8a0f0f61c"
+      }
+    },
+    {
+      "id": "urn:czarch:annotation:ent_49759f48603b",
+      "type": "Annotation",
+      "motivation": "transcribing",
+      "target": "czarch:soa-zamrsk:cb9cbdda-5e69-49d4-a2db-62e9b3987aae:sn:34#xywh=percent:2.0,2.0,96.0,93.0",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Napoleonské války a skvrnitý tyfus z vojenských lazaretů: 19. 9. 1809 čp. 77 Joseph Adler (26 let) a 27. 9. 1809 čp. 98 Anton Harder(?) (33 let) oba 'Hitziges Nervenfieber, Krank angekehrt im ...(?) Militair Spital als Krankenwärter(?)'; 19. 1. 1810 čp. 67 Anton Wagner 'k.k. Unterkannonier' (21 let, 'Wunden und Faulfieber'). Kanonická vizitace 10. 1. 1810 bývalého lokalisty, nyní nekorského faráře a okrskového vikáře Josepha Ullricha.",
+          "format": "text/plain",
+          "purpose": "transcribing"
+        },
+        {
+          "type": "TextualBody",
+          "value": "Napoleonské války a skvrnitý tyfus z vojenských lazaretů: 19. 9. 1809 čp. 77 Joseph Adler (26 let) a 27. 9. 1809 čp. 98 Anton Harder(?) (33 let) oba 'Hitziges Nervenfieber, Krank angekehrt im ...(?) Militair Spital als Krankenwärter(?)'; 19. 1. 1810 čp. 67 Anton Wagner 'k.k. Unterkannonier' (21 let, 'Wunden und Faulfieber'). Kanonická vizitace 10. 1. 1810 bývalého lokalisty, nyní nekorského faráře",
+          "format": "text/plain",
+          "language": "cs",
+          "purpose": "translating"
+        }
+      ],
+      "czarch": {
+        "entry_uid": "ent_49759f48603b",
+        "scan_index": 34,
+        "record_type": "Z",
+        "tier": "T1",
+        "q_score": 0.48,
+        "has_dispute": false,
+        "permalink": "https://aron.vychodoceskearchivy.cz/apu/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/dao/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/file/b74cff4d-ff59-4c52-bc68-d63ed8e09367"
+      }
+    },
+    {
+      "id": "urn:czarch:annotation:ent_75fb91d4d62d",
+      "type": "Annotation",
+      "motivation": "transcribing",
+      "target": "czarch:soa-zamrsk:cb9cbdda-5e69-49d4-a2db-62e9b3987aae:sn:36#xywh=percent:2.0,2.0,96.0,93.0",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Masivní podzimní epidemie pravých neštovic ('Blattern') mezi dětmi; přítomnost pohraniční stráže ('k.k. Gränz Cordons' čp. 1 a 5); a 27. 10. 1810 čp. 9 Mathias Bernat(?) z panství Lanškroun (52 let) zastřelený ve 2 hodiny v noci na poli u Českých Petrovic pohraničním vojákem ('Wurde in der Nacht um 2 Uhr bei Böhmisch-Petersdorf auf dem freien Felde von einem Gränzsoldaten ... durch einen Flintenschuß ins rechte Bein ... gewaltsam ...').",
+          "format": "text/plain",
+          "purpose": "transcribing"
+        },
+        {
+          "type": "TextualBody",
+          "value": "Masivní podzimní epidemie pravých neštovic ('Blattern') mezi dětmi; přítomnost pohraniční stráže ('k.k. Gränz Cordons' čp. 1 a 5); a 27. 10. 1810 čp. 9 Mathias Bernat(?) z panství Lanškroun (52 let) zastřelený ve 2 hodiny v noci na poli u Českých Petrovic pohraničním vojákem ('Wurde in der Nacht um 2 Uhr bei Böhmisch-Petersdorf auf dem freien Felde von einem Gränzsoldaten ... durch einen Flintensc",
+          "format": "text/plain",
+          "language": "cs",
+          "purpose": "translating"
+        }
+      ],
+      "czarch": {
+        "entry_uid": "ent_75fb91d4d62d",
+        "scan_index": 36,
+        "record_type": "Z",
+        "tier": "T1",
+        "q_score": 0.6,
+        "has_dispute": false,
+        "permalink": "https://aron.vychodoceskearchivy.cz/apu/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/dao/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/file/85c658ec-7a7b-4581-8ef6-4fcffd047b35"
+      }
+    },
+    {
+      "id": "urn:czarch:annotation:ent_acdd81ea8cec",
+      "type": "Annotation",
+      "motivation": "transcribing",
+      "target": "czarch:soa-zamrsk:cb9cbdda-5e69-49d4-a2db-62e9b3987aae:sn:60#xywh=percent:2.0,2.0,96.0,93.0",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "16. 11. 1831 čp. 44 pohřbíval klášterecký kooperator P. Anton Büchtel; 9. 2. 1832 čp. 137 Ferdinand Wiesner (10 J. 4 M., syn zemř. učitele Antona Wiesnera, 'An Nervenfieber'), pohřbíval P. Vincentius Roschtlapil Ord. Ser. Grulichi (servité z Hory Matky Boží v Králíkách); 22. 8. 1832 vizitace děkana z Nekoře Josepha Ullricha.",
+          "format": "text/plain",
+          "purpose": "transcribing"
+        },
+        {
+          "type": "TextualBody",
+          "value": "16. 11. 1831 čp. 44 pohřbíval klášterecký kooperator P. Anton Büchtel; 9. 2. 1832 čp. 137 Ferdinand Wiesner (10 J. 4 M., syn zemř. učitele Antona Wiesnera, 'An Nervenfieber'), pohřbíval P. Vincentius Roschtlapil Ord. Ser. Grulichi (servité z Hory Matky Boží v Králíkách); 22. 8. 1832 vizitace děkana z Nekoře Josepha Ullricha.",
+          "format": "text/plain",
+          "language": "cs",
+          "purpose": "translating"
+        }
+      ],
+      "czarch": {
+        "entry_uid": "ent_acdd81ea8cec",
+        "scan_index": 60,
+        "record_type": "Z",
+        "tier": "T1",
+        "q_score": 0.72,
+        "has_dispute": false,
+        "permalink": "https://aron.vychodoceskearchivy.cz/apu/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/dao/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/file/821da36b-7bfd-4c4b-b9c9-d224ea550ad7"
+      }
+    },
+    {
+      "id": "urn:czarch:annotation:ent_780856fb367b",
+      "type": "Annotation",
+      "motivation": "transcribing",
+      "target": "czarch:soa-zamrsk:cb9cbdda-5e69-49d4-a2db-62e9b3987aae:sn:67#xywh=percent:2.0,2.0,96.0,93.0",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Klidnější mortalita r. 1836 (21 úmrtí celkem); 22. 4. 1836 čp. 135 Paulina Urbanová (3 J. 2 M., 'ertrunken'); v r. 1837 (s069) letní epidemie černého kašle ('Schwarzer Husten').",
+          "format": "text/plain",
+          "purpose": "transcribing"
+        },
+        {
+          "type": "TextualBody",
+          "value": "Klidnější mortalita r. 1836 (21 úmrtí celkem); 22. 4. 1836 čp. 135 Paulina Urbanová (3 J. 2 M., 'ertrunken'); v r. 1837 (s069) letní epidemie černého kašle ('Schwarzer Husten').",
+          "format": "text/plain",
+          "language": "cs",
+          "purpose": "translating"
+        }
+      ],
+      "czarch": {
+        "entry_uid": "ent_780856fb367b",
+        "scan_index": 67,
+        "record_type": "Z",
+        "tier": "T1",
+        "q_score": 0.72,
+        "has_dispute": false,
+        "permalink": "https://aron.vychodoceskearchivy.cz/apu/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/dao/cb9cbdda-5e69-49d4-a2db-62e9b3987aae/file/046954be-59b5-4c3b-ac57-f68122d3fd1a"
+      }
+    }
+  ]
+}

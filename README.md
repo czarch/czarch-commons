@@ -1,0 +1,73 @@
+# **`czarch`** – sdílená vrstva přepisů českých archiválií
+
+[![License: MIT](https://img.shields.io/badge/Code_License-MIT-yellow.svg)](LICENSE)
+[![Data License: CC0-1.0](https://img.shields.io/badge/Data_License-CC0--1.0-lightgrey.svg)](https://creativecommons.org/publicdomain/zero/1.0/)
+[![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
+
+Otevřený systém (**[github.com/czarch/czarch-commons](https://github.com/czarch/czarch-commons)**) pro **sběr, kontrolu kvality a návrat přečtených archivních textů zpět českým archivům a komunitě AI genealogických agentů**.
+
+Propojuje výstupy vznikající při práci s komunitními AI skilly a obecními databázemi:
+- **`sarsonj/rodokmen-skill`** (`rodokmen`, `genealog` — ZAO Opava, MZA Brno aj.),
+- **`vzoha/dejiny-domu-skill`** (`dejiny-domu`),
+- obecních a lokálně-historických projektů (např. **[`Dlouhomilov`](https://github.com/KarelBerka/Dlouhomilov)** vč. osad **Medelské** a **Benkov** na ZAO Opava či **České Petrovice** na ARON SOA Hradec Králové),
+
+a převádí je do podoby sdílené vrstvy indexované podle **kanonického URI snímku (`czarch:...`)**, bez přenosu binárních obrázků a bez úniku dat o žijících lidech. Dlouhodobým cílem pro sdílení ověřených výstupů je otevřená publikační vrstva **NRP Komunita `czarch-commons`** v prostředí EOSC CZ / Národní repozitářové platformy (formát **RO-Crate 1.1**).
+
+---
+
+## Co systém řeší
+
+1. **Úspora zátěže archivů a tokenů agentů (`T0` + hybridní MCP + písařské profily):**
+   - Každý agent se před otevřením portálu dotáže lokální SQLite/FTS5 cache přes **MCP server (`stdio`)** nebo CLI `czarch.py`.
+   - Ve výchozím **hybridním režimu** MCP server dovoluje živé čtení (`lookup_volume`, `lookup_scan`, `search_archive_memory`, `get_scribe_profile`) a živý zápis navigačních bodů `T0` (`submit_landmark`); hotové přepisy se načítají dávkově ze zdrojových projektů přes `czarch.py sync-all` (přímý MCP zápis čtení vyžaduje explicitní `--allow-reading-writes`).
+   - Agent ihned získá `T0` orientační body svazku (odhad startovního snímku, prázdné ruby, prohledané rozsahy) a **písařský tahák knihy**.
+2. **Zpřesněné měření kvality (`Q-Score`, `T0–T4`, důvod `T2`) & princip 4 očí:**
+   - Páruje nezávislé přepisy téhož snímku z různých projektů, sleduje různorodost modelových rodin (`t2_reason`: `multi_source_diverse` vs. `multi_source_same_model`) a odhaluje skutečné rozpory.
+   - Křížová triangulace povyšuje záznam na `T2` (`triangulated_majority`) pouze tehdy, když shodu jména a přesného data narození potvrdí **většina osob zápisu** (u větších sčítacích archů striktní většina).
+   - **Webová Korektovna (`czarch.py serve`)** nabízí interaktivní lupu (zoom + pan + vysoký kontrast), filtrování fronty `T1–T4` (projekt, archiv, druh pramene, svazek, náhledy), rozdělení falešných sporů, ruční uzávěru soukromí, tlačítko `sync-all` a read-only export přehledu oprav pro zdrojové projekty (`export-fixes`).
+3. **Návrat dat zpět archivům ve 4 standardech (`exports/`, bez nearchivních `local` edic):**
+   - **ALTO-XML v4.2** a **PAGE-XML 2019-07-15** (s váhou jistoty `@WC` / `@conf` = `Q-Score`) pro indexování v **ARON** a **Vademecum (ZAO Opava)**.
+   - **CSV rejstříky** (matriky i domy/sčítání) + exporty kompatibilní s **`ondrnovy/mapa-matrik`** a **`pe-pan/matriky-index`**.
+   - **IIIF Presentation v3 `AnnotationPage` JSON-LD** + **prohlížečový Userscript** (`exports/userscript/czarch.user.js`).
+   - **HTR Ground-Truth dataset** (Transkribus PAGE-XML & Kraken `manifest.jsonl`) pro dotrénování modelů čtení kurentu.
+
+---
+
+## Instalace a rychlý start
+
+```bash
+git clone https://github.com/czarch/czarch-commons.git
+cd czarch-commons
+python -m pip install -r requirements.txt
+python -X utf8 -m unittest discover -s tests -v
+```
+
+Lokální seznam zdrojových projektů a veřejných přezdívek přispěvatelů (např. `Moje-Genealogie` -> `rodokmen-ukazka`) se ukládá do gitignorovaného souboru `data_local/projects.json` podle vzoru [projects.example.json](projects.example.json).
+
+```bash
+# 1. Jednotná synchronizace všech projektů v data_local/projects.json + přegenerování exportů
+python -X utf8 czarch.py sync-all
+
+# 2. Přehled statistik
+python -X utf8 czarch.py stats
+
+# 3. Spuštění webové Korektovny (http://127.0.0.1:8765)
+python -X utf8 czarch.py serve --port 8765
+
+# 4. Read-only přehled lidských oprav pro zdrojové projekty
+python -X utf8 czarch.py export-fixes --format markdown
+```
+
+---
+
+## Ukázky a dokumentace
+
+- [`docs/SPECIFIKACE_RFC.md`](docs/SPECIFIKACE_RFC.md) – Formální technická specifikace (`RFC-001`) kanonických URI, měření kvality a ochrany soukromí.
+- [`examples/`](examples/README.md) – Reálné anonymizované ukázky exportů (`ALTO-XML v4.2`, `PAGE-XML 2019`, `IIIF v3 AnnotationPage`) ze ZAO Opava a ARON SOA Hradec Králové pod licencí **CC0-1.0**.
+- [`.agents/skills/czarch/SKILL.md`](.agents/skills/czarch/SKILL.md) – Instrukce a šablona skillu pro AI agenty + ukázkový patch [`vyrez_patch_ukazka.py`](.agents/skills/czarch/vyrez_patch_ukazka.py).
+
+## Ochrana soukromí a licence
+
+* Kód je publikován pod licencí **MIT** ([`LICENSE`](LICENSE)); sdílené přepisové vrstvy a ukázkové exporty jsou pod **CC0-1.0**.
+* Do `commons/` a `exports/` se **nikdy neukládají binární skeny** (`.jpg`, `.png`), privátní cesty na disku ani tištěné/nearchivní zdroje (`local`, `farni`, `soukrome`).
+* Modul `czarch/privacy.py` automaticky drží mimo veřejnou vrstvu záznamy nesplňující lhůty (`N: 100`, `O: 75`, `Z: 30` / pro index `75`, `S <= 1921`), živé matriky bez digitalizovaného zdroje, neověřené rodinné poznámky (`fam`, `mh`) a ručně uzamknuté záznamy (`privacy_overrides`). Veřejné exporty používají anonymizované přezdívky z `projects.json`.

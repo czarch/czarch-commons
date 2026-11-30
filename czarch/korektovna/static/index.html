@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>czarch – Korektovna</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">CZ</span>
+      <div>
+        <h1>czarch – Korektovna</h1>
+        <p class="subtitle">Sdílená vrstva přepisů (Dlouhomilov · Genealogie · České Petrovice · ARON · ZAO)</p>
+      </div>
+    </div>
+    <nav class="tabs" id="nav-tabs">
+      <button class="tab active" data-tab="overview">Přehled &amp; Hledání</button>
+      <button class="tab" data-tab="disputes">Sporná čtení <span class="badge badge-warn" id="dispute-badge">0</span></button>
+      <button class="tab" data-tab="queue">Rychlá korektura <span class="badge" id="queue-badge">0</span></button>
+      <button class="tab" data-tab="volumes">Svazky &amp; Písařské profily</button>
+    </nav>
+    <div class="top-actions">
+      <button id="btn-sync-all" class="btn btn-primary btn-sm" title="Přenačte všechny projekty z data_local/projects.json a přegeneruje exporty">🔄 Aktualizovat projekty</button>
+      <a class="btn btn-sm link-btn" href="/api/corrections-report?format=markdown&download=1" title="Stáhnout přehled oprav pro zdrojové projekty">📋 Export oprav (.md)</a>
+      <a class="btn btn-sm link-btn" href="/api/corrections-report?format=json&download=1" title="Stáhnout opravy ve strojovém formátu JSON">JSON</a>
+    </div>
+  </header>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <main class="container">
+    <section id="tab-overview" class="panel active">
+      <div class="stats-grid" id="stats-grid"></div>
+      <div class="card">
+        <h2>Fulltextové hledání v czarch (FTS5)</h2>
+        <form id="search-form" class="search-row">
+          <input type="text" id="search-input" placeholder="Hledej jméno, obec, čp. nebo rok (např. Dvořák 1879, Medelské, Schroller, České Petrovice)..." />
+          <button type="submit" class="btn btn-primary">Hledat</button>
+        </form>
+        <div id="search-results" class="results-list"></div>
+      </div>
+    </section>
+
+    <section id="tab-disputes" class="panel">
+      <div class="section-head">
+        <h2>Sporná čtení mezi nezávislými agenty</h2>
+        <p class="muted">Zápisy, kde se liší data narození, jména nebo místa mezi projekty. Vyber správnou variantu, ručně ji uprav nebo rozdělením odděl dva odlišné zápisy na jednom snímku.</p>
+      </div>
+      <div id="disputes-list" class="stack"></div>
+    </section>
+
+    <section id="tab-queue" class="panel">
+      <div class="section-head">
+        <h2>Rychlá korektura (T1 → T3 / T4)</h2>
+        <p class="muted">Klávesy: <kbd>A</kbd> potvrdit T3 · <kbd>G</kbd> expertní T4 · <kbd>J</kbd>/<kbd>K</kbd> další/předchozí · Klikni na náhled skenu pro Lupu</p>
+      </div>
+      <div class="filter-bar card">
+        <label>Stupeň
+          <select id="f-tier">
+            <option value="T1" selected>T1 (návrhy)</option>
+            <option value="T2">T2 (konsenzus)</option>
+            <option value="T3">T3 (ověřeno)</option>
+            <option value="T4">T4 (gold)</option>
+            <option value="ALL">Všechny</option>
+          </select>
+        </label>
+        <label>Projekt
+          <select id="f-project"><option value="">Všechny projekty</option></select>
+        </label>
+        <label>Archiv
+          <select id="f-archive"><option value="">Všechny archivy</option></select>
+        </label>
+        <label>Druh
+          <select id="f-rtype"><option value="">Všechny druhy</option></select>
+        </label>
+        <label>Svazek
+          <select id="f-volume"><option value="">Všechny svazky</option></select>
+        </label>
+        <label class="chk-label">
+          <input type="checkbox" id="f-preview" /> Jen s náhledem
+        </label>
+      </div>
+      <div id="queue-stage"></div>
+    </section>
+
+    <section id="tab-volumes" class="panel">
+      <div class="volumes-layout">
+        <div class="card volume-list-card">
+          <h2>Archivní svazky</h2>
+          <div id="volumes-list" class="volumes-list"></div>
+        </div>
+        <div class="card volume-detail-card" id="volume-detail">
+          <p class="muted">Vyber svazek vlevo pro zobrazení orientačních bodů (T0), písařského taháku a přečtených zápisů.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="zoom-modal" class="zoom-modal hidden" role="dialog" aria-modal="true" aria-label="Lupa archivního skenu">
+    <div class="zoom-toolbar">
+      <span id="zoom-caption" class="zoom-caption">Náhled skenu</span>
+      <div class="zoom-controls">
+        <button type="button" class="btn btn-sm" id="zoom-out">−</button>
+        <button type="button" class="btn btn-sm zoom-pct" id="zoom-pct" title="Nastavit zvětšení 100 %">100 %</button>
+        <button type="button" class="btn btn-sm" id="zoom-in">+</button>
+        <button type="button" class="btn btn-sm" id="zoom-fit">Přizpůsobit</button>
+        <button type="button" class="btn btn-sm" id="zoom-contrast">Vysoký kontrast</button>
+        <button type="button" class="btn btn-sm btn-danger" id="zoom-close">✕ Zavřít (Esc)</button>
+      </div>
+    </div>
+    <div id="zoom-viewport" class="zoom-viewport">
+      <img id="zoom-img" src="" alt="Zvětšený náhled archivního skenu" draggable="false" />
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

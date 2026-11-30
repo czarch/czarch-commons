@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "czarch"
+version = "0.2.0"
+description = "Otevřený systém (czarch) pro sběr, kontrolu kvality a návrat přepisů českých archiválií"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [
+  {name = "Karel Berka"},
+]
+keywords = ["archives", "genealogy", "htr", "alto-xml", "page-xml", "iiif", "ro-crate", "mcp", "czechia"]
+dependencies = [
+  "lxml>=5.0",
+  "numpy>=1.26",
+  "Pillow>=10.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["czarch*"]
+
+[project.urls]
+Homepage = "https://github.com/czarch/czarch-commons"
+Repository = "https://github.com/czarch/czarch-commons"
+Issues = "https://github.com/czarch/czarch-commons/issues"

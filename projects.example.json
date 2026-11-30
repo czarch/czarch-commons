@@ -1,0 +1,33 @@
+{
+  "excluded_export_archives": ["local", "farni", "soukrome"],
+  "projects": [
+    {
+      "name": "Moje-Genealogie",
+      "public_alias": "rodokmen-ukazka",
+      "adapter": "sarson",
+      "path": "C:/cesta/k/projektu/Genealogie",
+      "enabled": true
+    },
+    {
+      "name": "Obec-Dlouhomilov",
+      "public_alias": "obec-dlouhomilov",
+      "adapter": "dlouhomilov",
+      "path": "C:/cesta/k/projektu/Dlouhomilov",
+      "enabled": true
+    },
+    {
+      "name": "Obec-Ceske-Petrovice",
+      "public_alias": "obec-ceske-petrovice",
+      "adapter": "ceske_petrovice",
+      "path": "C:/cesta/k/projektu/Ceske_Petrovice",
+      "enabled": true
+    },
+    {
+      "name": "Dejiny-Domu-Ukazka",
+      "public_alias": "dejiny-domu-ukazka",
+      "adapter": "vzoha",
+      "path": "C:/cesta/k/projektu/DejinyDomu",
+      "enabled": false
+    }
+  ]
+}

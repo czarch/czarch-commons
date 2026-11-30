@@ -1,0 +1,193 @@
+<?xml version='1.0' encoding='utf-8'?>
+<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Description>
+    <MeasurementUnit>pixel</MeasurementUnit>
+    <sourceImageInformation>
+      <fileName>czarch:za-opava:dd4acd7737c68136:35b157ca:120f9b45c5a:-7333:sn:37</fileName>
+      <fileIdentifier fileIdentifierLocation="https://digi.archives.cz/da/permalink/dd4acd7737c68136:35b157ca:120f9b45c5a:-7333">czarch:za-opava:dd4acd7737c68136:35b157ca:120f9b45c5a:-7333:sn:37</fileIdentifier>
+    </sourceImageInformation>
+    <OCRProcessing ID="OCR_CZARCH">
+      <ocrProcessingStep>
+        <processingDateTime>2026-11-30T05:16:19+00:00</processingDateTime>
+        <processingStepSettings>czarch CC0-1.0 | min_tier=T1 | coords=virtual-3000x2200 | wc=Q-Score</processingStepSettings>
+        <processingSoftware>
+          <softwareCreator>czarch</softwareCreator>
+          <softwareName>czarch Exporter</softwareName>
+          <softwareVersion>0.2.0</softwareVersion>
+        </processingSoftware>
+      </ocrProcessingStep>
+    </OCRProcessing>
+  </Description>
+  <Layout>
+    <Page ID="PAGE_1" WIDTH="3000" HEIGHT="2200" PHYSICAL_IMG_NR="37">
+      <PrintSpace ID="PS_1" HPOS="0" VPOS="0" WIDTH="3000" HEIGHT="2200">
+        <TextBlock ID="TB_1_ent_4260b24a3a95" HPOS="60" VPOS="44" WIDTH="2880" HEIGHT="2046">
+          <TextLine ID="TL_1_1" HPOS="60" VPOS="44" WIDTH="2880" HEIGHT="2046">
+            <String ID="STR_1_1_0" CONTENT="Josef" WC="0.420" HPOS="60" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="140"/>
+            <String ID="STR_1_1_1" CONTENT="Veneš" WC="0.420" HPOS="140" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="220"/>
+            <String ID="STR_1_1_2" CONTENT="(*1884)" WC="0.420" HPOS="220" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="300"/>
+            <String ID="STR_1_1_3" CONTENT="×" WC="0.420" HPOS="300" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="380"/>
+            <String ID="STR_1_1_4" CONTENT="Barbora" WC="0.420" HPOS="380" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="460"/>
+            <String ID="STR_1_1_5" CONTENT="Fišarová" WC="0.420" HPOS="460" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="540"/>
+            <String ID="STR_1_1_6" CONTENT="(*1881)" WC="0.420" HPOS="540" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="620"/>
+            <String ID="STR_1_1_7" CONTENT="—" WC="0.420" HPOS="620" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="700"/>
+            <String ID="STR_1_1_8" CONTENT="Matriční" WC="0.420" HPOS="700" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="780"/>
+            <String ID="STR_1_1_9" CONTENT="zápis" WC="0.420" HPOS="780" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="860"/>
+            <String ID="STR_1_1_10" CONTENT="sňatku" WC="0.420" HPOS="860" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="940"/>
+            <String ID="STR_1_1_11" CONTENT="na" WC="0.420" HPOS="940" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1020"/>
+            <String ID="STR_1_1_12" CONTENT="čp." WC="0.420" HPOS="1020" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1100"/>
+            <String ID="STR_1_1_13" CONTENT="5:" WC="0.420" HPOS="1100" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1180"/>
+            <String ID="STR_1_1_14" CONTENT="dělník" WC="0.420" HPOS="1180" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1260"/>
+            <String ID="STR_1_1_15" CONTENT="Josef" WC="0.420" HPOS="1260" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1340"/>
+            <String ID="STR_1_1_16" CONTENT="Veneš" WC="0.420" HPOS="1340" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1420"/>
+            <String ID="STR_1_1_17" CONTENT="(*" WC="0.420" HPOS="1420" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1500"/>
+            <String ID="STR_1_1_18" CONTENT="12." WC="0.420" HPOS="1500" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1580"/>
+            <String ID="STR_1_1_19" CONTENT="2." WC="0.420" HPOS="1580" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1660"/>
+            <String ID="STR_1_1_20" CONTENT="1884" WC="0.420" HPOS="1660" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1740"/>
+            <String ID="STR_1_1_21" CONTENT="Dlouhomilov," WC="0.420" HPOS="1740" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1820"/>
+            <String ID="STR_1_1_22" CONTENT="syn" WC="0.420" HPOS="1820" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1900"/>
+            <String ID="STR_1_1_23" CONTENT="podruha" WC="0.420" HPOS="1900" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1980"/>
+            <String ID="STR_1_1_24" CONTENT="Františka" WC="0.420" HPOS="1980" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2060"/>
+            <String ID="STR_1_1_25" CONTENT="Veneše" WC="0.420" HPOS="2060" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2140"/>
+            <String ID="STR_1_1_26" CONTENT="a" WC="0.420" HPOS="2140" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2220"/>
+            <String ID="STR_1_1_27" CONTENT="Františky" WC="0.420" HPOS="2220" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2300"/>
+            <String ID="STR_1_1_28" CONTENT="roz." WC="0.420" HPOS="2300" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2380"/>
+            <String ID="STR_1_1_29" CONTENT="Dvořákové)" WC="0.420" HPOS="2380" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2460"/>
+            <String ID="STR_1_1_30" CONTENT="si" WC="0.420" HPOS="2460" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2540"/>
+            <String ID="STR_1_1_31" CONTENT="bere" WC="0.420" HPOS="2540" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2620"/>
+            <String ID="STR_1_1_32" CONTENT="Barboru" WC="0.420" HPOS="2620" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2700"/>
+            <String ID="STR_1_1_33" CONTENT="Fišarovou" WC="0.420" HPOS="2700" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2780"/>
+            <String ID="STR_1_1_34" CONTENT="z" WC="0.420" HPOS="2780" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2860"/>
+            <String ID="STR_1_1_35" CONTENT="Kosova." WC="0.420" HPOS="2860" VPOS="44" WIDTH="80" HEIGHT="2046"/>
+          </TextLine>
+        </TextBlock>
+        <TextBlock ID="TB_2_ent_c92e93008341" HPOS="60" VPOS="44" WIDTH="2880" HEIGHT="2046">
+          <TextLine ID="TL_2_1" HPOS="60" VPOS="44" WIDTH="2880" HEIGHT="2046">
+            <String ID="STR_2_1_0" CONTENT="Jakub" WC="0.590" HPOS="60" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="125"/>
+            <String ID="STR_2_1_1" CONTENT="Riedl" WC="0.590" HPOS="125" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="190"/>
+            <String ID="STR_2_1_2" CONTENT="—" WC="0.590" HPOS="190" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="255"/>
+            <String ID="STR_2_1_3" CONTENT="Dne" WC="0.590" HPOS="255" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="320"/>
+            <String ID="STR_2_1_4" CONTENT="8." WC="0.590" HPOS="320" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="385"/>
+            <String ID="STR_2_1_5" CONTENT="července" WC="0.590" HPOS="385" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="450"/>
+            <String ID="STR_2_1_6" CONTENT="1907" WC="0.590" HPOS="450" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="515"/>
+            <String ID="STR_2_1_7" CONTENT="se" WC="0.590" HPOS="515" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="580"/>
+            <String ID="STR_2_1_8" CONTENT="v" WC="0.590" HPOS="580" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="645"/>
+            <String ID="STR_2_1_9" CONTENT="Dlouhomilově" WC="0.590" HPOS="645" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="710"/>
+            <String ID="STR_2_1_10" CONTENT="oženil" WC="0.590" HPOS="710" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="775"/>
+            <String ID="STR_2_1_11" CONTENT="nádeník" WC="0.590" HPOS="775" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="840"/>
+            <String ID="STR_2_1_12" CONTENT="Jakub" WC="0.590" HPOS="840" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="905"/>
+            <String ID="STR_2_1_13" CONTENT="Riedl" WC="0.590" HPOS="905" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="970"/>
+            <String ID="STR_2_1_14" CONTENT="(*" WC="0.590" HPOS="970" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1035"/>
+            <String ID="STR_2_1_15" CONTENT="25." WC="0.590" HPOS="1035" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1100"/>
+            <String ID="STR_2_1_16" CONTENT="7." WC="0.590" HPOS="1100" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1165"/>
+            <String ID="STR_2_1_17" CONTENT="1867" WC="0.590" HPOS="1165" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1230"/>
+            <String ID="STR_2_1_18" CONTENT="v" WC="0.590" HPOS="1230" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1295"/>
+            <String ID="STR_2_1_19" CONTENT="Šumvaldě," WC="0.590" HPOS="1295" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1360"/>
+            <String ID="STR_2_1_20" CONTENT="syn" WC="0.590" HPOS="1360" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1425"/>
+            <String ID="STR_2_1_21" CONTENT="Konráda" WC="0.590" HPOS="1425" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1490"/>
+            <String ID="STR_2_1_22" CONTENT="Riedla" WC="0.590" HPOS="1490" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1555"/>
+            <String ID="STR_2_1_23" CONTENT="a" WC="0.590" HPOS="1555" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1620"/>
+            <String ID="STR_2_1_24" CONTENT="Terezie" WC="0.590" HPOS="1620" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1685"/>
+            <String ID="STR_2_1_25" CONTENT="roz." WC="0.590" HPOS="1685" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1750"/>
+            <String ID="STR_2_1_26" CONTENT="Niklové)" WC="0.590" HPOS="1750" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1815"/>
+            <String ID="STR_2_1_27" CONTENT="s" WC="0.590" HPOS="1815" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1880"/>
+            <String ID="STR_2_1_28" CONTENT="Annou" WC="0.590" HPOS="1880" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="1945"/>
+            <String ID="STR_2_1_29" CONTENT="Foitovou" WC="0.590" HPOS="1945" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2010"/>
+            <String ID="STR_2_1_30" CONTENT="(*" WC="0.590" HPOS="2010" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2075"/>
+            <String ID="STR_2_1_31" CONTENT="25." WC="0.590" HPOS="2075" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2140"/>
+            <String ID="STR_2_1_32" CONTENT="7." WC="0.590" HPOS="2140" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2205"/>
+            <String ID="STR_2_1_33" CONTENT="1861" WC="0.590" HPOS="2205" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2270"/>
+            <String ID="STR_2_1_34" CONTENT="v" WC="0.590" HPOS="2270" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2335"/>
+            <String ID="STR_2_1_35" CONTENT="Dlouhomilově," WC="0.590" HPOS="2335" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2400"/>
+            <String ID="STR_2_1_36" CONTENT="dcerou" WC="0.590" HPOS="2400" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2465"/>
+            <String ID="STR_2_1_37" CONTENT="výměníka" WC="0.590" HPOS="2465" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2530"/>
+            <String ID="STR_2_1_38" CONTENT="Antonína" WC="0.590" HPOS="2530" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2595"/>
+            <String ID="STR_2_1_39" CONTENT="Foita" WC="0.590" HPOS="2595" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2660"/>
+            <String ID="STR_2_1_40" CONTENT="a" WC="0.590" HPOS="2660" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2725"/>
+            <String ID="STR_2_1_41" CONTENT="Magdaleny" WC="0.590" HPOS="2725" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2790"/>
+            <String ID="STR_2_1_42" CONTENT="roz." WC="0.590" HPOS="2790" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+            <SP WIDTH="4" VPOS="44" HPOS="2855"/>
+            <String ID="STR_2_1_43" CONTENT="Kuntscharové)." WC="0.590" HPOS="2855" VPOS="44" WIDTH="65" HEIGHT="2046"/>
+          </TextLine>
+        </TextBlock>
+      </PrintSpace>
+    </Page>
+  </Layout>
+</alto>
