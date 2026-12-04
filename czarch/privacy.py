@@ -8,6 +8,19 @@ from dataclasses import dataclass
 
 from .util import normalize_ascii
 
+_MD_LOCAL_LINK_RE = re.compile(r"\[([^\]]+)\]\(file:///[^)]*\)?")
+_RAW_LOCAL_PATH_RE = re.compile(r"(?:file:///[^\s)\"']+|[A-Za-z]:[\\/][^\s)\"']*)")
+
+
+def sanitize_public_text(text: str | None) -> str:
+    """Odstraní lokální diskové odkazy (`file:///...`, `C:\\...`, `e:/...`) z veřejně exportovaných poznámek."""
+    if not text:
+        return ""
+    cleaned = _MD_LOCAL_LINK_RE.sub(r"\1", str(text))
+    cleaned = _RAW_LOCAL_PATH_RE.sub("", cleaned)
+    cleaned = re.sub(r"\(\s*\)", "", cleaned)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
 # Zákonné lhůty pro zveřejnění do commons/ a exporty pro archivy
 PUBLIC_THRESHOLDS: dict[str, int] = {
     "N": 100,   # narození / křest

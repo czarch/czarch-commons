@@ -1,0 +1,115 @@
+name: Snapshot Release & RO-Crate NRP
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Verze vydání (prázdné = YYYY.MM)"
+        required: false
+        default: ""
+      publish_github_release:
+        description: "Publikovat snapshot a RO-Crate do GitHub Releases"
+        type: boolean
+        default: true
+      publish_nrp:
+        description: "Odeslat RO-Crate balíček do NRP (vyžaduje secret NRP_API_TOKEN)"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+  schedule:
+    # Každý 1. den v měsíci v 03:00 UTC
+    - cron: "0 3 1 * *"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Build curated database from contributions (or demo fixtures)
+        run: |
+          mkdir -p exports/release exports/rocrate
+          if [ -d contributions ] && [ -n "$(find contributions -name '*.jsonl' -print -quit)" ]; then
+            python -X utf8 czarch.py --db exports/work.db import-contributions --dir contributions
+          else
+            python -X utf8 czarch.py --db exports/work.db ingest --vzoha tests/fixtures/vzoha_ukazka --name czarch-demo --reference-year 2026
+          fi
+
+      - name: Build public SQLite snapshot
+        run: |
+          python -X utf8 czarch.py --db exports/work.db build-snapshot --out exports/release/czarch-public.db.gz
+
+      - name: Export and validate RO-Crate 1.1 package
+        run: |
+          REL_VER="${{ inputs.release_version }}"
+          if [ -z "$REL_VER" ]; then
+            if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+              REL_VER="${GITHUB_REF_NAME#v}"
+            else
+              REL_VER="$(date -u +%Y.%m)"
+            fi
+          fi
+          echo "RELEASE_VERSION=$REL_VER" >> "$GITHUB_ENV"
+          python -X utf8 czarch.py --db exports/work.db export-rocrate --out exports/rocrate --version "$REL_VER"
+          python -X utf8 czarch.py validate-rocrate exports/rocrate
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: czarch-release-${{ env.RELEASE_VERSION }}
+          path: |
+            exports/release/czarch-public.db.gz
+            exports/release/snapshot-manifest.json
+            exports/rocrate/czarch-rocrate.zip
+            exports/rocrate/ro-crate-metadata.json
+            exports/rocrate/ro-crate-preview.html
+            exports/rocrate/nrp-metadata.json
+
+      - name: Publish GitHub Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish_github_release }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${RELEASE_VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber \
+              exports/release/czarch-public.db.gz \
+              exports/release/snapshot-manifest.json \
+              exports/rocrate/czarch-rocrate.zip \
+              exports/rocrate/ro-crate-metadata.json \
+              exports/rocrate/nrp-metadata.json
+          else
+            gh release create "$TAG" \
+              exports/release/czarch-public.db.gz \
+              exports/release/snapshot-manifest.json \
+              exports/rocrate/czarch-rocrate.zip \
+              exports/rocrate/ro-crate-metadata.json \
+              exports/rocrate/nrp-metadata.json \
+              --title "czarch-commons ${RELEASE_VERSION}" \
+              --notes "Automatizovaný veřejný snapshot (CC0-1.0) a balíček RO-Crate 1.1 pro komunitu czarch-commons."
+          fi
+
+      - name: Publish RO-Crate to NRP (or dry-run check)
+        env:
+          NRP_API_TOKEN: ${{ secrets.NRP_API_TOKEN }}
+        run: |
+          if [ "${{ inputs.publish_nrp }}" = "true" ] && [ -n "$NRP_API_TOKEN" ]; then
+            python -X utf8 czarch.py publish-nrp exports/rocrate
+          else
+            python -X utf8 czarch.py publish-nrp exports/rocrate --dry-run
+          fi

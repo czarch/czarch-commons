@@ -1,0 +1,41 @@
+name: CI & Privacy Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Check for forbidden binary scan or DB files
+        run: |
+          python -X utf8 -c '
+          import pathlib, sys
+          forbidden = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".pdf", ".db", ".sqlite", ".sqlite3"}
+          bad = [str(p) for p in pathlib.Path(".").rglob("*") if p.is_file() and ".git" not in p.parts and p.suffix.lower() in forbidden]
+          if bad:
+              print("Forbidden files found:", bad)
+              sys.exit(1)
+          print("Binary/DB guard OK (0 forbidden files).")
+          '
+
+      - name: Run unit test suite
+        run: python -X utf8 -m unittest discover -s tests -v
+
+      - name: Validate contributions (if present)
+        run: python -X utf8 czarch.py validate-contributions --dir contributions

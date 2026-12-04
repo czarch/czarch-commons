@@ -15,6 +15,7 @@ from czarch.adapters import (
 )
 from czarch.commons import export_to_commons, import_from_commons
 from czarch.config import load_optional_alias_map, run_sync_all
+from czarch.contributions import export_contribution, import_contributions, validate_contributions
 from czarch.db import CzarchDB
 from czarch.exporters import (
     export_alto_xml,
@@ -22,8 +23,10 @@ from czarch.exporters import (
     export_htr_dataset,
     export_iiif_annotations,
     export_page_xml,
+    export_rocrate,
     export_upstream_sdileni,
     generate_userscript,
+    validate_rocrate,
 )
 from czarch.korektovna import run_server
 from czarch.korektovna.server import compute_stats
@@ -34,8 +37,10 @@ from czarch.mcp_server import (
     tool_lookup_volume,
     tool_search_archive_memory,
 )
+from czarch.nrp import DEFAULT_NRP_API_URL, DEFAULT_NRP_COMMUNITY, publish_to_nrp
 from czarch.quality import recompute_consensus
 from czarch.reports import build_corrections_data, format_corrections_markdown
+from czarch.sync_remote import DEFAULT_SNAPSHOT_URL, build_public_snapshot, pull_public_snapshot
 from czarch.util import ensure_utf8_stdio, safe_write_text
 
 ROOT = Path(__file__).resolve().parent
@@ -115,6 +120,53 @@ def _build_parser() -> argparse.ArgumentParser:
     eh.add_argument("--include-t2", action="store_true")
     eh.add_argument("--extract-local-crops", action="store_true")
 
+    ct = sub.add_parser("contribute", help="Export append-only příspěvku po Privacy Gate pro Pull Request do contributions/")
+    ct.add_argument("--contributor", required=True, help="Veřejná přezdívka přispěvatele (např. obec-dlouhomilov)")
+    ct.add_argument("--out", default=str(ROOT / "contributions"), help="Cílový kořen contributions/")
+    ct.add_argument("--config", default=str(DEFAULT_CONFIG), help="Volitelná cesta k projects.json pro mapování přezdívek")
+    ct.add_argument("--projects", nargs="*", default=None, help="Volitelný filtr zdrojových projektů")
+    ct.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
+
+    vc = sub.add_parser("validate-contributions", help="CI validace složky contributions/ (Privacy Gate, 0 skenů, schémata)")
+    vc.add_argument("--dir", default=str(ROOT / "contributions"), help="Cesta ke složce contributions/")
+    vc.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
+
+    ic = sub.add_parser("import-contributions", help="Zvaliduje a načte složku contributions/ do databáze czarch")
+    ic.add_argument("--dir", default=str(ROOT / "contributions"), help="Cesta ke složce contributions/")
+    ic.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
+
+    bs = sub.add_parser("build-snapshot", help="Sestaví veřejný gzipovaný SQLite snapshot (czarch-public.db.gz)")
+    bs.add_argument("--out", default=str(DEFAULT_EXPORTS / "release" / "czarch-public.db.gz"), help="Výstupní .db.gz")
+    bs.add_argument("--config", default=str(DEFAULT_CONFIG), help="Volitelná cesta k projects.json")
+
+    pl = sub.add_parser("pull", help="Stáhne veřejný snapshot (GitHub Release / lokální .db.gz) a bezpečně ho sloučí do lokální DB")
+    pl.add_argument("--url", default=DEFAULT_SNAPSHOT_URL, help="URL nebo cesta k czarch-public.db.gz")
+    pl.add_argument("--sha256", default="", help="Volitelný očekávaný SHA-256 hash snapshotu")
+
+    er = sub.add_parser("export-rocrate", help="Exportuje veřejnou sadu jako RO-Crate 1.1 + NRP metadata")
+    er.add_argument("--out", default=str(DEFAULT_EXPORTS / "rocrate"), help="Cílová složka RO-Crate balíčku")
+    er.add_argument("--version", default="", help="Verze vydání (výchozí YYYY.MM)")
+    er.add_argument("--title", default="", help="Název datové sady")
+    er.add_argument("--creator", default="Karel Berka", help="Jméno kurátora / autora balíčku")
+    er.add_argument("--orcid", default="", help="Volitelné ORCID kurátora")
+    er.add_argument("--min-tier", default="T1", choices=("T1", "T2", "T3", "T4"))
+    er.add_argument("--volume", default="", help="Volitelný filtr konkrétního svazku (URI, URL nebo signatura)")
+    er.add_argument("--community", default=DEFAULT_NRP_COMMUNITY, help="Slug komunity v NRP")
+    er.add_argument("--no-zip", action="store_true", help="Nevytvářet zabalený archiv czarch-rocrate.zip")
+    er.add_argument("--config", default=str(DEFAULT_CONFIG), help="Volitelná cesta k projects.json pro mapování přezdívek")
+
+    vr = sub.add_parser("validate-rocrate", help="Zkontroluje RO-Crate 1.1 balíček (schéma, CC0-1.0, 0 skenů, 0 soukromých cest)")
+    vr.add_argument("crate_dir", nargs="?", default=str(DEFAULT_EXPORTS / "rocrate"), help="Složka RO-Crate balíčku")
+
+    pn = sub.add_parser("publish-nrp", help="Nahraje RO-Crate 1.1 balíček do komunity NRP přes InvenioRDM REST API")
+    pn.add_argument("crate_dir", nargs="?", default=str(DEFAULT_EXPORTS / "rocrate"), help="Složka RO-Crate balíčku")
+    pn.add_argument("--api-url", default=DEFAULT_NRP_API_URL, help="Základní URL InvenioRDM REST API")
+    pn.add_argument("--token", default="", help="API token (výchozí proměnná prostředí NRP_API_TOKEN)")
+    pn.add_argument("--community", default="", help="Slug komunity (výchozí z nrp-metadata.json)")
+    pn.add_argument("--record-id", default="", help="ID existujícího záznamu pro vytvoření nové verze")
+    pn.add_argument("--no-submit-review", action="store_true", help="Pouze nahrát draft bez odeslání do kurátorského schválení komunity")
+    pn.add_argument("--dry-run", action="store_true", help="Pouze ověří balíček a vypíše kroky API bez odeslání")
+
     sv = sub.add_parser("serve", help="Spustí webovou Korektovnu a REST API pro Userscript")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8765)
@@ -163,6 +215,29 @@ def main() -> int:
             args.config,
             min_tier=args.min_tier,
             api_base=args.api_base,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "validate-contributions":
+        res = validate_contributions(args.dir, reference_year=args.reference_year)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["ok"] else 1
+
+    if args.cmd == "validate-rocrate":
+        res = validate_rocrate(args.crate_dir)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["ok"] else 1
+
+    if args.cmd == "publish-nrp":
+        res = publish_to_nrp(
+            args.crate_dir,
+            api_url=args.api_url,
+            token=args.token,
+            community=args.community,
+            existing_record_id=args.record_id,
+            submit_review=not args.no_submit_review,
+            dry_run=bool(args.dry_run),
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
@@ -286,6 +361,53 @@ def main() -> int:
                 extract_local_crops=args.extract_local_crops,
             )
             print(json.dumps({"htr_groundtruth": res}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.cmd == "contribute":
+            alias_map = load_optional_alias_map(args.config)
+            res = export_contribution(
+                db,
+                args.out,
+                contributor=args.contributor,
+                alias_map=alias_map,
+                source_projects=set(args.projects) if args.projects else None,
+                reference_year=args.reference_year,
+            )
+            print(json.dumps({"contribute": res}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.cmd == "import-contributions":
+            res = import_contributions(db, args.dir, reference_year=args.reference_year)
+            print(json.dumps({"import_contributions": res}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.cmd == "build-snapshot":
+            alias_map = load_optional_alias_map(args.config)
+            res = build_public_snapshot(db, args.out, alias_map=alias_map)
+            print(json.dumps({"build_snapshot": res}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.cmd == "pull":
+            res = pull_public_snapshot(db, source=args.url, expected_sha256=args.sha256)
+            print(json.dumps({"pull": res}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.cmd == "export-rocrate":
+            alias_map = load_optional_alias_map(args.config)
+            res = export_rocrate(
+                db,
+                args.out,
+                release_version=args.version,
+                title=args.title,
+                creator_name=args.creator,
+                creator_orcid=args.orcid,
+                min_tier=args.min_tier,
+                volume_uid=args.volume,
+                alias_map=alias_map,
+                community_slug=args.community,
+                make_zip=not args.no_zip,
+            )
+            print(json.dumps({"export_rocrate": res}, ensure_ascii=False, indent=2))
             return 0
 
     finally:

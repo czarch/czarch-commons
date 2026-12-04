@@ -56,7 +56,21 @@ python -X utf8 czarch.py serve --port 8765
 
 # 4. Read-only přehled lidských oprav pro zdrojové projekty
 python -X utf8 czarch.py export-fixes --format markdown
+
+# 5. Spolupráce v komunitě (stažení veřejného snapshotu / append-only příspěvek / RO-Crate 1.1)
+python -X utf8 czarch.py pull
+python -X utf8 czarch.py contribute --contributor moje-prezdivka
+python -X utf8 czarch.py validate-contributions
+python -X utf8 czarch.py export-rocrate --out exports/rocrate --version 2026.12
+python -X utf8 czarch.py validate-rocrate exports/rocrate
+python -X utf8 czarch.py publish-nrp exports/rocrate --dry-run
 ```
+
+## Průběžná komunitní automatizace a NRP (`RO-Crate 1.1`)
+
+* **Průběžný sběr bez merge konfliktů (`contributions/<přezdívka>/`):** Příkaz `czarch.py contribute` vyexportuje pouze záznamy schválené bránou `Privacy Gate` do append-only JSONL balíčku pro Pull Request. GitHub Action [`.github/workflows/ci.yml`](.github/workflows/ci.yml) při každém PR automaticky spustí testy, hlídá zákaz binárních skenů a validuje `contributions/`.
+* **Synchronizace zpět ke badatelům (`czarch.py pull`):** Veřejně přepočtený SQLite snapshot (`czarch-public.db.gz`) z GitHub Releases lze kdykoli bezpečně sloučit do lokální databáze příkazem `pull` (lokální soukromé záznamy a `privacy_overrides` zůstávají zachovány).
+* **Archivace do EOSC CZ / NRP ([`.github/workflows/release-and-nrp.yml`](.github/workflows/release-and-nrp.yml)):** Pravidelná či ručně spuštěná workflow vytvoří snapshot + validovaný **RO-Crate 1.1** balíček (`ro-crate-metadata.json`, `ro-crate-preview.html`, `nrp-metadata.json`, `czarch-rocrate.zip`) a umí jej přes `publish-nrp` nahrát do komunity `czarch-commons` na `data.narodni-repozitar.cz` (s tokenem `NRP_API_TOKEN` v GitHub Secrets).
 
 ---
 

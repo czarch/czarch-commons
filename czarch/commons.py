@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .db import CzarchDB
-from .privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES, evaluate_public_eligibility
+from .privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES, evaluate_public_eligibility, sanitize_public_text
 from .quality import recompute_consensus
 from .util import safe_write_text, slugify
 
@@ -46,6 +46,7 @@ def export_to_commons(
             "SELECT * FROM volumes WHERE is_public_eligible = 1 ORDER BY archive_code, volume_uid"
         ).fetchall()
         if (r["archive_code"] or "local") not in excl
+        and (r["volume_uid"].split(":")[1] if ":" in r["volume_uid"] else "local") not in excl
     ]
 
     exported_vols = 0
@@ -75,7 +76,7 @@ def export_to_commons(
                 "house_number": r["house_number"],
                 "letters": r["letters"],
                 "page_label": r["page_label"],
-                "note": r["note"],
+                "note": sanitize_public_text(r["note"]),
                 "source_project": _public_contributor(r["source_project"], alias_map),
                 "tier": "T0",
             }
@@ -124,12 +125,16 @@ def export_to_commons(
         exported_vols += 1
         exported_landmarks += len(landmarks)
 
-        # Čtení tohoto svazku (strictly is_public_eligible = 1, BEZ local_preview_path!)
+        # Čtení tohoto svazku (strictly is_public_eligible = 1, BEZ privacy_overrides a BEZ local_preview_path!)
         r_rows = [
             dict(r)
             for r in cur.execute(
                 """SELECT * FROM readings
                    WHERE volume_uid = ? AND is_public_eligible = 1
+                     AND NOT EXISTS (
+                         SELECT 1 FROM privacy_overrides po
+                         WHERE po.entry_uid = readings.entry_uid AND po.force_private = 1
+                     )
                    ORDER BY COALESCE(scan_index, 999999), entry_uid, reading_id""",
                 (vuid,),
             ).fetchall()
@@ -182,6 +187,10 @@ def export_to_commons(
            JOIN consensus_entries c ON v.entry_uid = c.entry_uid
            JOIN volumes vol ON c.volume_uid = vol.volume_uid
            WHERE c.is_public_eligible = 1
+             AND NOT EXISTS (
+                 SELECT 1 FROM privacy_overrides po
+                 WHERE po.entry_uid = v.entry_uid AND po.force_private = 1
+             )
            ORDER BY v.verified_at, v.verification_id"""
     ).fetchall():
         vd = dict(v)

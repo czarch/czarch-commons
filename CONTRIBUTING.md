@@ -22,8 +22,18 @@ python -X utf8 -m unittest discover -s tests -v
    - Ukázky a sdílené přepisové vrstvy (`czarch-commons`) jsou poskytovány pod licencí **CC0-1.0**.
 5. **Korektní geografické názvosloví:** U sledovaných ukázkových obcí dodržujte historicky správný zápis **Dlouhomilov**, **Medelské**, **Benkov** a **České Petrovice**.
 
+## Jak poslat přepisy přes Pull Request (`contributions/`)
+
+1. Lokálně synchronizujte své projekty (`python -X utf8 czarch.py sync-all`).
+2. Vygenerujte čistý append-only balíček pod anonymní přezdívkou:
+   ```bash
+   python -X utf8 czarch.py contribute --contributor moje-prezdivka
+   python -X utf8 czarch.py validate-contributions --dir contributions
+   ```
+3. Otevřete Pull Request obsahující pouze složku `contributions/moje-prezdivka/` (CI kontroluje Privacy Gate, schémata i zákaz binárních skenů automaticky).
+
 ## Kam se hodí příspěvky
 - Nové **adaptéry** v `czarch/adapters/` pro další genealogické, kronikářské a archivní projekty.
 - Rozšíření **URI a alias resolveru** v `czarch/uri.py` pro další české, moravské, slezské či příhraniční archivní portály.
-- Zlepšení **exportérů** (`ALTO-XML`, `PAGE-XML`, `IIIF`, `CSV`, `HTR`) a připravovaného **RO-Crate 1.1** exportu pro **NRP Komunitu `czarch-commons`**.
+- Zlepšení **exportérů** (`ALTO-XML`, `PAGE-XML`, `IIIF`, `CSV`, `HTR`, **RO-Crate 1.1**) a integrace s **NRP Komunitou `czarch-commons`**.
 - Připomínky ke specifikaci v [`docs/SPECIFIKACE_RFC.md`](docs/SPECIFIKACE_RFC.md) přes GitHub Issues / Discussions.
