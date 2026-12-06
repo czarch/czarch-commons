@@ -45,10 +45,10 @@ python -X utf8 -m unittest discover -s tests -v
 Lokální seznam zdrojových projektů, cestu k lokálnímu klonu `czarch-data` (`data_repo`) a veřejné přezdívky přispěvatelů (např. `Moje-Genealogie` -> `rodokmen-ukazka`) ukládejte do gitignorovaného souboru `data_local/projects.json` podle vzoru [projects.example.json](projects.example.json).
 
 ```bash
-# 1. Jednotná synchronizace všech projektů v data_local/projects.json + exporty + aktualizace czarch-data (<archiv>/<lokace>/<typ>/)
+# 1. Jednotná synchronizace všech projektů v data_local/projects.json + exporty + aktualizace czarch-data (<archiv>/<typ>/<lokace>/)
 python -X utf8 czarch.py sync-all
 
-# 1b. Rychlý export všech aktivních projektů do czarch-data (<archiv>/<lokace>/<typ>/) + Privacy Gate validace
+# 1b. Rychlý export všech aktivních projektů do czarch-data (<archiv>/<typ>/<lokace>/) + Privacy Gate validace
 python -X utf8 czarch.py export-data
 
 # 2. Přehled statistik
@@ -71,7 +71,7 @@ python -X utf8 czarch.py publish-nrp exports/rocrate --dry-run
 ## Průběžná komunitní automatizace a NRP (`RO-Crate 1.1`)
 
 * **Datový repozitář komunity (`czarch-data`):** Veškeré průběžné přepisy, veřejné snapshoty (`czarch-public.db.gz`) i měsíční vydání jsou soustředěny v odděleném datovém repozitáři **https://github.com/czarch/czarch-data** (`CC0-1.0`).
-* **Archivně orientovaná struktura (`<archiv>/<lokace>/<typ>/<svazek>__<hash>.jsonl`):** Příkaz `czarch.py export-data` vyexportuje pouze záznamy schválené bránou `Privacy Gate` bez vazby na konkrétní rodokmeny – nejprve podle zdrojového archivu (`za-opava/`, `mza-brno/`, `soa-plzen/`, `soa-praha/`, `soa-zamrsk/` aj.), dále podle lokace (obce/farnosti) a typu pramene (`matriky`, `scitani`, `gruntovni`, `katastr`, `kroniky`, `ostatni`). Nezávislost přepisů pro výpočet konsenzu `T2` drží anonymní token `src-<hash>`. GitHub Action při každém PR automaticky hlídá zákaz binárních skenů a validuje celý strom.
+* **Archivně orientovaná struktura (`<archiv>/<typ>/<lokace>/<svazek>__<hash>.jsonl`):** Příkaz `czarch.py export-data` vyexportuje pouze záznamy schválené bránou `Privacy Gate` bez vazby na konkrétní rodokmeny – nejprve podle zdrojového archivu (`za-opava/`, `mza-brno/`, `soa-plzen/`, `soa-praha/`, `soa-zamrsk/` aj.), dále podle typu pramene (`matriky`, `scitani`, `gruntovni`, `katastr`, `kroniky`, `ostatni`) a lokace (obce/farnosti). Nezávislost přepisů pro výpočet konsenzu `T2` drží anonymní token `src-<hash>`. GitHub Action při každém PR automaticky hlídá zákaz binárních skenů a validuje celý strom.
 * **Synchronizace zpět ke badatelům (`czarch.py pull`):** Veřejně přepočtený SQLite snapshot (`czarch-public.db.gz`) z GitHub Releases v `czarch/czarch-data` lze kdykoli bezpečně sloučit do lokální databáze příkazem `pull` (lokální soukromé záznamy a `privacy_overrides` zůstávají zachovány).
 * **Archivace do EOSC CZ / NRP ([`.github/workflows/release-and-nrp.yml`](.github/workflows/release-and-nrp.yml)):** Pravidelná či ručně spuštěná workflow vytvoří snapshot + validovaný **RO-Crate 1.1** balíček (`ro-crate-metadata.json`, `ro-crate-preview.html`, `nrp-metadata.json`, `czarch-rocrate.zip`) a umí jej přes `publish-nrp` nahrát do komunity `czarch-commons` na `data.narodni-repozitar.cz` (s tokenem `NRP_API_TOKEN` v GitHub Secrets).
 

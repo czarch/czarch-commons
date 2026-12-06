@@ -73,7 +73,7 @@ def resolve_contributions_dir(
     cfg: dict[str, Any],
     contributions_dir: str | Path | None = None,
 ) -> Path | None:
-    """Určí cílový kořen datového repozitáře (`czarch-data` -> `<archiv>/<lokace>/<typ>/`)."""
+    """Určí cílový kořen datového repozitáře (`czarch-data` -> `<archiv>/<typ>/<lokace>/`)."""
     if contributions_dir:
         return Path(contributions_dir)
     if cfg.get("data_repo"):
@@ -91,7 +91,7 @@ def export_configured_contributions(
     reference_year: int | None = None,
     clean: bool = True,
 ) -> dict[str, Any]:
-    """Vyexportuje a zvaliduje všechny aktivní projekty z `projects.json` do `<data_repo>/<archiv>/<lokace>/<typ>/`."""
+    """Vyexportuje a zvaliduje všechny aktivní projekty z `projects.json` do `<data_repo>/<archiv>/<typ>/<lokace>/`."""
     target = resolve_contributions_dir(cfg, contributions_dir)
     if not target:
         raise ValueError("V projects.json není nastaveno 'data_repo' ani 'contributions_dir' a nebylo zadáno --out.")

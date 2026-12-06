@@ -38,11 +38,11 @@ python -X utf8 <cesta-k-czarch>/czarch.py --help
 ## 3. Synchronizace a Korektovna po dokončení práce
 * **Nikdy neposílej binární snímky** (`.jpg`, `.png`) do `commons/` ani `exports/`.
 * Ochranné lhůty (`privacy.py`) automaticky drží živé osoby (`N < 100`, `O < 75`, `Z < 30`, `S > 1921`) a záznamy bez archivního zdroje jen v lokální SQLite cache.
-* Po dokončení kola bádání spusť jednotnou synchronizaci přes všechny projekty (pokud je v `projects.json` nastavené `data_repo`, automaticky přegeneruje a zvaliduje i `czarch-data` ve struktuře `<archiv>/<lokace>/<typ>/`):
+* Po dokončení kola bádání spusť jednotnou synchronizaci přes všechny projekty (pokud je v `projects.json` nastavené `data_repo`, automaticky přegeneruje a zvaliduje i `czarch-data` ve struktuře `<archiv>/<typ>/<lokace>/`):
   ```bash
   python -X utf8 <cesta-k-czarch>/czarch.py sync-all
   ```
-* Pro samotný rychlý export přepisů do repozitáře `czarch-data` (`<archiv>/<lokace>/<typ>/`, vč. kontroly `Privacy Gate`):
+* Pro samotný rychlý export přepisů do repozitáře `czarch-data` (`<archiv>/<typ>/<lokace>/`, vč. kontroly `Privacy Gate`):
   ```bash
   python -X utf8 <cesta-k-czarch>/czarch.py export-data
   ```

@@ -24,7 +24,7 @@ python -X utf8 -m unittest discover -s tests -v
 
 ## Jak poslat přepisy přes Pull Request (`czarch/czarch-data`)
 
-Veřejné přepisy (`CC0-1.0`) se ukládají v datovém repozitáři **[`github.com/czarch/czarch-data`](https://github.com/czarch/czarch-data)** výhradně podle archivního původu ve struktuře `<archiv>/<lokace>/<typ>/<svazek>__<hash>.jsonl` (bez jmen rodokmenů):
+Veřejné přepisy (`CC0-1.0`) se ukládají v datovém repozitáři **[`github.com/czarch/czarch-data`](https://github.com/czarch/czarch-data)** výhradně podle archivního původu ve struktuře `<archiv>/<typ>/<lokace>/<svazek>__<hash>.jsonl` (bez jmen rodokmenů):
 
 1. V lokálním `data_local/projects.json` nastavte své projekty a cestu `"data_repo"` ke klonu `czarch-data`.
 2. Vygenerujte a zvalidujte archivní strom (`Privacy Gate`, anonymní zdrojové tokeny `src-<hash>`):
@@ -32,7 +32,7 @@ Veřejné přepisy (`CC0-1.0`) se ukládají v datovém repozitáři **[`github.
    python -X utf8 czarch.py export-data
    python -X utf8 czarch.py validate-contributions --dir ../czarch-data
    ```
-3. V repozitáři `czarch-data` otevřete Pull Request s přidanými/aktualizovanými soubory svazků a `manifest.json` (CI kontroluje Privacy Gate, archiv/lokaci/typ, schémata i zákaz binárních skenů automaticky).
+3. V repozitáři `czarch-data` otevřete Pull Request s přidanými/aktualizovanými soubory svazků a `manifest.json` (CI kontroluje Privacy Gate, archiv/typ/lokaci, schémata i zákaz binárních skenů automaticky).
 
 ## Kam se hodí příspěvky
 - Nové **adaptéry** v `czarch/adapters/` pro další genealogické, kronikářské a archivní projekty.

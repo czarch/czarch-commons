@@ -1,4 +1,4 @@
-"""Otevřená datová vrstva `czarch-data` (`<archiv>/<lokace>/<typ>/<svazek>__<hash>.jsonl`), CI validace a bezpečný import."""
+"""Otevřená datová vrstva `czarch-data` (`<archiv>/<typ>/<lokace>/<svazek>__<hash>.jsonl`), CI validace a bezpečný import."""
 
 from __future__ import annotations
 
@@ -566,7 +566,7 @@ def export_archive_tree(
     clean: bool = True,
     anonymize_sources: bool = True,
 ) -> dict[str, Any]:
-    """Vyexportuje veřejná data přímo do stromu `<archiv>/<lokace>/<typ>/<svazek>__<hash>.jsonl` (bez jmen rodokmenů)."""
+    """Vyexportuje veřejná data přímo do stromu `<archiv>/<typ>/<lokace>/<svazek>__<hash>.jsonl` (bez jmen rodokmenů)."""
     excl = DEFAULT_EXCLUDED_EXPORT_ARCHIVES if excluded_archives is None else excluded_archives
     root = Path(out_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -616,8 +616,8 @@ def export_archive_tree(
         vol_slug = slugify(vol["signature"] or vol["portal_id"] or vuid.split(":")[-1])[:48]
         v_hash = hashlib.sha256(vuid.encode("utf-8")).hexdigest()[:8]
         fname = f"{vol_slug}__{v_hash}.jsonl"
-        rel_path = f"{arch_slug}/{loc_slug}/{src_type}/{fname}"
-        target = root / arch_slug / loc_slug / src_type / fname
+        rel_path = f"{arch_slug}/{src_type}/{loc_slug}/{fname}"
+        target = root / arch_slug / src_type / loc_slug / fname
         safe_write_text(
             target,
             "\n".join(json.dumps(item, ensure_ascii=False) for item in records_for_file) + "\n",
@@ -680,7 +680,7 @@ def export_archive_tree(
 
     manifest = {
         "schema": 2,
-        "layout": "archive-location-type",
+        "layout": "archive-type-location",
         "license": "CC0-1.0",
         "generated_at": _utcnow(),
         "counts": {
@@ -693,7 +693,7 @@ def export_archive_tree(
     }
     safe_write_text(root / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     return {
-        "layout": "archive-location-type",
+        "layout": "archive-type-location",
         "output_dir": str(root),
         "files": len(files_meta),
         "locations": len(locations_seen),
@@ -879,7 +879,7 @@ def validate_contributions(
     *,
     reference_year: int | None = None,
 ) -> dict[str, Any]:
-    """Zkontroluje datový strom (`<archiv>/<lokace>/<typ>/*.jsonl` i starší `<přispěvatel>/...`): Privacy Gate, 0 skenů, schémata."""
+    """Zkontroluje datový strom (`<archiv>/<typ>/<lokace>/*.jsonl` i starší `<přispěvatel>/...`): Privacy Gate, 0 skenů, schémata."""
     root = Path(contrib_root)
     errors: list[str] = []
     warnings: list[str] = []
@@ -921,7 +921,7 @@ def validate_contributions(
             errors.append(f"Zakázaný typ souboru ({p.suffix}): {rel}")
             continue
 
-        # Kořenový manifest.json (archive-location-type layout)
+        # Kořenový manifest.json (archive-type-location layout)
         if len(rel.parts) == 1:
             if p.name == "manifest.json":
                 saw_archive_layout = True
@@ -937,17 +937,17 @@ def validate_contributions(
             saw_archive_layout = True
             if len(rel.parts) != 4:
                 errors.append(
-                    f"Soubor v archivním stromu musí mít strukturu <archiv>/<lokace>/<typ>/<soubor>.jsonl: {rel}"
+                    f"Soubor v archivním stromu musí mít strukturu <archiv>/<typ>/<lokace>/<soubor>.jsonl: {rel}"
                 )
                 continue
-            arch_dir, loc_dir, type_dir, _fname = rel.parts
-            if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", loc_dir):
-                errors.append(f"Neplatný název složky lokace '{loc_dir}': {rel}")
-                continue
+            arch_dir, type_dir, loc_dir, _fname = rel.parts
             if type_dir not in VALID_SOURCE_TYPES:
                 errors.append(
                     f"Neznámý typ pramene '{type_dir}' (povolené: {', '.join(VALID_SOURCE_TYPES)}): {rel}"
                 )
+                continue
+            if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", loc_dir):
+                errors.append(f"Neplatný název složky lokace '{loc_dir}': {rel}")
                 continue
             if p.suffix.lower() != ".jsonl":
                 errors.append(f"Nepovolená přípona souboru v archivním stromu (očekáváno .jsonl): {rel}")
@@ -1038,7 +1038,7 @@ def validate_contributions(
                     errors.append(f"{rel}:{lineno}: {box_err}")
 
     stats["layout"] = (
-        "archive-location-type"
+        "archive-type-location"
         if saw_archive_layout and not saw_legacy_layout
         else ("contributor" if saw_legacy_layout and not saw_archive_layout else "mixed")
     )
@@ -1055,7 +1055,7 @@ def import_contributions(
     *,
     reference_year: int | None = None,
 ) -> dict[str, Any]:
-    """Zvaliduje a bezpečně načte všechny JSONL záznamy (z `<archiv>/<lokace>/<typ>/` i ze starší `contributions/`) do DB."""
+    """Zvaliduje a bezpečně načte všechny JSONL záznamy (z `<archiv>/<typ>/<lokace>/` i ze starší `contributions/`) do DB."""
     val = validate_contributions(contrib_root, reference_year=reference_year)
     if not val["ok"]:
         raise ValueError("Validace contributions selhala:\n- " + "\n- ".join(val["errors"][:20]))

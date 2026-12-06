@@ -281,7 +281,7 @@ class TestAutomationAndRocrate(unittest.TestCase):
             recompute_consensus(db)
 
             data_repo = t / "czarch-data"
-            stale_file = data_repo / "soa-plzen" / "stara" / "matriky" / "legacy_stale.jsonl"
+            stale_file = data_repo / "soa-plzen" / "matriky" / "stara" / "legacy_stale.jsonl"
             stale_file.parent.mkdir(parents=True, exist_ok=True)
             stale_file.write_text("{}\n", encoding="utf-8")
 
@@ -297,17 +297,17 @@ class TestAutomationAndRocrate(unittest.TestCase):
             db.close()
 
             self.assertTrue(exp["validation"]["ok"], exp["validation"]["errors"])
-            self.assertEqual(exp["validation"]["stats"]["layout"], "archive-location-type")
+            self.assertEqual(exp["validation"]["stats"]["layout"], "archive-type-location")
             self.assertFalse(stale_file.exists())
             self.assertEqual(exp["validation"]["stats"]["archives"], ["soa-plzen", "soa-praha"])
             self.assertEqual(exp["validation"]["stats"]["types"], ["matriky"])
 
-            # Adresářová struktura: <archiv>/<lokace>/<typ>/<svazek>__<hash>.jsonl (bez rodokmenů!)
-            self.assertTrue((data_repo / "soa-plzen" / "nepomuk" / "matriky").is_dir())
-            self.assertTrue((data_repo / "soa-praha" / "bustehrad" / "matriky").is_dir())
+            # Adresářová struktura: <archiv>/<typ>/<lokace>/<svazek>__<hash>.jsonl (bez rodokmenů!)
+            self.assertTrue((data_repo / "soa-plzen" / "matriky" / "nepomuk").is_dir())
+            self.assertTrue((data_repo / "soa-praha" / "matriky" / "bustehrad").is_dir())
             self.assertFalse((data_repo / "rodokmen-tajny").exists())
             manifest = json.loads((data_repo / "manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(manifest["layout"], "archive-location-type")
+            self.assertEqual(manifest["layout"], "archive-type-location")
             self.assertEqual(sorted(manifest["archives"].keys()), ["soa-plzen", "soa-praha"])
             self.assertTrue(all(len(Path(f["path"]).parts) == 4 for f in manifest["files"]))
 
@@ -336,11 +336,11 @@ class TestAutomationAndRocrate(unittest.TestCase):
 
             # Validátor zamítne nesprávný archiv i neplatný typ pramene
             bad_root = t / "bad_tree"
-            plz_file = next((data_repo / "soa-plzen" / "nepomuk" / "matriky").glob("*.jsonl"))
-            wrong_arch = bad_root / "za-opava" / "nepomuk" / "matriky"
+            plz_file = next((data_repo / "soa-plzen" / "matriky" / "nepomuk").glob("*.jsonl"))
+            wrong_arch = bad_root / "za-opava" / "matriky" / "nepomuk"
             wrong_arch.mkdir(parents=True)
             (wrong_arch / plz_file.name).write_text(plz_file.read_text(encoding="utf-8"), encoding="utf-8")
-            wrong_type = bad_root / "soa-plzen" / "nepomuk" / "neplatny-typ"
+            wrong_type = bad_root / "soa-plzen" / "neplatny-typ" / "nepomuk"
             wrong_type.mkdir(parents=True)
             (wrong_type / plz_file.name).write_text(plz_file.read_text(encoding="utf-8"), encoding="utf-8")
             val_bad = validate_contributions(bad_root, reference_year=2026)
