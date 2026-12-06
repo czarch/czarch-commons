@@ -55,7 +55,8 @@ def export_to_commons(
 
     for vol in vols:
         vuid = vol["volume_uid"]
-        arch = vol["archive_code"] or "local"
+        uid_arch = vuid.split(":")[1] if vuid.startswith("czarch:") and len(vuid.split(":")) >= 3 else ""
+        arch = uid_arch or vol["archive_code"] or "local"
         fname = _volume_filename(vol)
         rel_stem = fname[:-5]
 

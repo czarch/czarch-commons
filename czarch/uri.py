@@ -161,7 +161,7 @@ def parse_portal_url(url: str | None) -> ParsedPortalRef | None:
 
     # 3) Porta fontium (SOA Plzeň)
     if "portafontium.eu" in host:
-        if m := re.search(r"/register/soap-pn/([a-z0-9-]+)", path, re.I):
+        if m := re.search(r"/register/soap-[a-z]+/([a-z0-9-]+)", path, re.I):
             pid = m.group(1).lower()
             return ParsedPortalRef("soa-plzen", pid, pid)
         if m := re.search(r"/iipimage/\d+/([a-z0-9-]+)_(\d+)", path, re.I):
@@ -173,7 +173,11 @@ def parse_portal_url(url: str | None) -> ParsedPortalRef | None:
 
     # 4) eBadatelna (SOA Praha)
     if "ebadatelna.soapraha.cz" in host:
-        if m := re.search(r"/(?:d|pages/MatrikaPage/matrikaId)/(\d+)", path):
+        if m := re.search(r"/d/(\d+)(?:/(\d+))?", path):
+            pid = m.group(1)
+            s_idx = int(m.group(2)) if m.group(2) else None
+            return ParsedPortalRef("soa-praha", pid, pid, scan_index=s_idx)
+        if m := re.search(r"/pages/MatrikaPage/matrikaId/(\d+)", path):
             pid = m.group(1)
             return ParsedPortalRef("soa-praha", pid, pid)
         if m := re.search(r"/pages/ArchivaliePage/archivalieId/(\d+)", path):
@@ -197,12 +201,15 @@ def parse_portal_url(url: str | None) -> ParsedPortalRef | None:
             uid = normalize_uuid_or_vademecum(qs["xid"][0])
             return ParsedPortalRef("soa-litomerice", uid, uid)
 
-    # 7) MZA Brno (Acta Publica)
+    # 7) MZA Brno (Acta Publica + MZA ARON)
     if "mza.cz" in host or "actapublica.eu" in host:
         if m := re.search(r"/matrika/detail/(\d+)(?:/(\d+))?", path):
             pid = m.group(1)
             s_idx = int(m.group(2)) if m.group(2) else None
             return ParsedPortalRef("mza-brno", pid, pid, scan_index=s_idx)
+        if m := re.search(r"/aron/apu/([0-9a-fA-F-]{32,36})", path):
+            uid = normalize_uuid_or_vademecum(m.group(1))
+            return ParsedPortalRef("mza-brno", uid, uid)
         if m := re.search(r"Deepzoom=.*?B(\d+)-(\d+)\.jp2", u, re.I):
             pid = f"b{m.group(1)}"
             s_idx = int(m.group(2)) // 10 + 1

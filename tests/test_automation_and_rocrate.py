@@ -12,12 +12,13 @@ from pathlib import Path
 from typing import Any
 
 from czarch.adapters import ingest_vzoha_project
+from czarch.config import export_configured_contributions
 from czarch.contributions import export_contribution, import_contributions, validate_contributions
 from czarch.db import CzarchDB
 from czarch.exporters import export_rocrate, validate_rocrate
 from czarch.nrp import publish_to_nrp
 from czarch.quality import recompute_consensus
-from czarch.sync_remote import build_public_snapshot, pull_public_snapshot
+from czarch.sync_remote import DEFAULT_SNAPSHOT_URL, build_public_snapshot, pull_public_snapshot
 
 FIXTURE_VZOHA = Path(__file__).parent / "fixtures" / "vzoha_ukazka"
 
@@ -193,6 +194,94 @@ class TestAutomationAndRocrate(unittest.TestCase):
             val_bad = validate_contributions(bad_root, reference_year=2026)
             self.assertFalse(val_bad["ok"])
             self.assertGreaterEqual(len(val_bad["errors"]), 3)
+
+    def test_archive_subfolders_cleanup_and_config_grouping(self) -> None:
+        self.assertEqual(
+            DEFAULT_SNAPSHOT_URL,
+            "https://github.com/czarch/czarch-data/releases/latest/download/czarch-public.db.gz",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            db = CzarchDB(t / "multi.db")
+            v_plz = db.resolve_or_register_volume(
+                url="https://www.portafontium.eu/register/soap-pn/nepomuk-33",
+                svazek_text="Nepomuk 33",
+                signature="Nepomuk 33",
+            )
+            s_plz = db.upsert_scan(volume_uid=v_plz, scan_index=20, permalink="https://www.portafontium.eu/register/soap-pn/nepomuk-33")
+            db.upsert_reading(
+                {
+                    "volume_uid": v_plz,
+                    "scan_uid": s_plz,
+                    "scan_index": 20,
+                    "source_project": "RodokmenA",
+                    "source_adapter": "sarson",
+                    "source_record_key": "r_plz",
+                    "record_type": "O",
+                    "event_year": 1873,
+                    "settlement": "Soběsuky",
+                    "orig_text": "Karel Vitovec a Marie Nemeckova",
+                    "permalink": "https://www.portafontium.eu/register/soap-pn/nepomuk-33",
+                    "is_public_eligible": 1,
+                }
+            )
+            v_pha = db.resolve_or_register_volume(
+                url="https://ebadatelna.soapraha.cz/d/4443/226",
+                svazek_text="Buštěhrad 19",
+                signature="Buštěhrad 19",
+            )
+            s_pha = db.upsert_scan(volume_uid=v_pha, scan_index=226, permalink="https://ebadatelna.soapraha.cz/d/4443/226")
+            db.upsert_reading(
+                {
+                    "volume_uid": v_pha,
+                    "scan_uid": s_pha,
+                    "scan_index": 226,
+                    "source_project": "RodokmenB",
+                    "source_adapter": "sarson",
+                    "source_record_key": "r_pha",
+                    "record_type": "O",
+                    "event_year": 1918,
+                    "settlement": "Buštěhrad",
+                    "orig_text": "Frantisek Lapacek a Marie Koulova",
+                    "permalink": "https://ebadatelna.soapraha.cz/d/4443/226",
+                    "is_public_eligible": 1,
+                }
+            )
+            recompute_consensus(db)
+
+            data_repo = t / "czarch-data"
+            stale_file = data_repo / "contributions" / "rodokmen-kb" / "legacy_stale.jsonl"
+            stale_file.parent.mkdir(parents=True, exist_ok=True)
+            stale_file.write_text("{}\n", encoding="utf-8")
+
+            cfg = {
+                "data_repo": str(data_repo),
+                "projects": [
+                    {"name": "RodokmenA", "public_alias": "rodokmen-kb", "adapter": "sarson", "path": "x", "enabled": True},
+                    {"name": "RodokmenB", "public_alias": "rodokmen-kb", "adapter": "sarson", "path": "y", "enabled": True},
+                ],
+            }
+            exp = export_configured_contributions(db, cfg, reference_year=2026, clean=True)
+            db.close()
+
+            self.assertTrue(exp["validation"]["ok"])
+            self.assertFalse(stale_file.exists())
+            self.assertEqual(exp["validation"]["stats"]["archives"], ["soa-plzen", "soa-praha"])
+            contrib_dir = data_repo / "contributions" / "rodokmen-kb"
+            self.assertTrue((contrib_dir / "soa-plzen").is_dir())
+            self.assertTrue((contrib_dir / "soa-praha").is_dir())
+            manifest = json.loads((contrib_dir / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(sorted(manifest["archives"].keys()), ["soa-plzen", "soa-praha"])
+            self.assertTrue(all("/" in f["path"] for f in manifest["files"]))
+
+            # Mismatch mezi podsložkou archivu a volume_uid musí validace zamítnout
+            bad_sub = t / "bad_archive_dir" / "rodokmen-kb" / "za-opava"
+            bad_sub.mkdir(parents=True)
+            plz_file = next((contrib_dir / "soa-plzen").glob("*.jsonl"))
+            (bad_sub / plz_file.name).write_text(plz_file.read_text(encoding="utf-8"), encoding="utf-8")
+            val_mismatch = validate_contributions(t / "bad_archive_dir", reference_year=2026)
+            self.assertFalse(val_mismatch["ok"])
+            self.assertTrue(any("neodpovídá archivu" in e for e in val_mismatch["errors"]))
 
     def test_build_public_snapshot_and_pull_via_http(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

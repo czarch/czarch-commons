@@ -69,8 +69,9 @@ def export_contribution(
     excluded_archives: set[str] | None = None,
     source_projects: set[str] | None = None,
     reference_year: int | None = None,
+    clean: bool = True,
 ) -> dict[str, Any]:
-    """Vyexportuje veřejně způsobilé záznamy jako append-only balíček přispěvatele (`CC0-1.0`)."""
+    """Vyexportuje veřejně způsobilé záznamy jako append-only balíček přispěvatele (`CC0-1.0`) rozdělený do podsložek podle archivů."""
     contrib_slug = slugify(contributor)
     excl = DEFAULT_EXCLUDED_EXPORT_ARCHIVES if excluded_archives is None else excluded_archives
     root = Path(out_dir)
@@ -92,11 +93,14 @@ def export_contribution(
     ]
 
     files_meta: list[dict[str, Any]] = []
+    archives_meta: dict[str, dict[str, int]] = {}
+    written_files: set[Path] = set()
     counts = {"volumes": 0, "landmarks": 0, "readings": 0, "verifications": 0, "skipped_privacy": 0}
 
     for vol in vols:
         vuid = vol["volume_uid"]
-        arch = vol["archive_code"] or "local"
+        uid_arch = vuid.split(":")[1] if vuid.startswith("czarch:") and len(vuid.split(":")) >= 3 else ""
+        arch = uid_arch or vol["archive_code"] or "local"
 
         landmarks_out: list[dict[str, Any]] = []
         for r in cur.execute(
@@ -268,26 +272,56 @@ def export_contribution(
         }
 
         records_for_file = [vol_record, *landmarks_out, *readings_out, *verifs_out]
+        arch_slug = slugify(arch)
         vol_slug = slugify(vol["signature"] or vol["portal_id"] or vuid.split(":")[-1])[:48]
         v_hash = hashlib.sha256(vuid.encode("utf-8")).hexdigest()[:8]
-        fname = f"{slugify(arch)}__{vol_slug}__{v_hash}.jsonl"
-        target = contrib_dir / fname
+        fname = f"{vol_slug}__{v_hash}.jsonl"
+        rel_path = f"{arch_slug}/{fname}"
+        target = contrib_dir / arch_slug / fname
         safe_write_text(
             target,
             "\n".join(json.dumps(item, ensure_ascii=False) for item in records_for_file) + "\n",
         )
+        written_files.add(target.resolve())
         files_meta.append(
             {
-                "path": fname,
+                "path": rel_path,
+                "archive_code": arch_slug,
                 "sha256": _sha256_file(target),
                 "records": len(records_for_file),
                 "volume_uid": vuid,
             }
         )
+        arch_bucket = archives_meta.setdefault(
+            arch_slug,
+            {"volumes": 0, "landmarks": 0, "readings": 0, "verifications": 0},
+        )
+        arch_bucket["volumes"] += 1
+        arch_bucket["landmarks"] += len(landmarks_out)
+        arch_bucket["readings"] += len(readings_out)
+        arch_bucket["verifications"] += len(verifs_out)
         counts["volumes"] += 1
         counts["landmarks"] += len(landmarks_out)
         counts["readings"] += len(readings_out)
         counts["verifications"] += len(verifs_out)
+
+    if clean:
+        for old_jf in list(contrib_dir.rglob("*.jsonl")):
+            if old_jf.resolve() not in written_files:
+                try:
+                    old_jf.unlink()
+                except OSError:
+                    pass
+        for sub_dir in sorted(
+            (p for p in contrib_dir.rglob("*") if p.is_dir()),
+            key=lambda x: len(x.parts),
+            reverse=True,
+        ):
+            try:
+                if not any(sub_dir.iterdir()):
+                    sub_dir.rmdir()
+            except OSError:
+                pass
 
     manifest = {
         "schema": 1,
@@ -295,6 +329,7 @@ def export_contribution(
         "contributor": contrib_slug,
         "generated_at": _utcnow(),
         "counts": counts,
+        "archives": dict(sorted(archives_meta.items())),
         "files": files_meta,
     }
     safe_write_text(contrib_dir / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
@@ -302,6 +337,7 @@ def export_contribution(
         "contributor": contrib_slug,
         "output_dir": str(contrib_dir),
         "files": len(files_meta),
+        "archives": dict(sorted(archives_meta.items())),
         **counts,
     }
 
@@ -329,7 +365,7 @@ def validate_contributions(
     root = Path(contrib_root)
     errors: list[str] = []
     warnings: list[str] = []
-    stats = {"contributors": 0, "files": 0, "jsonl_files": 0, "records": 0}
+    stats: dict[str, Any] = {"contributors": 0, "archives": [], "files": 0, "jsonl_files": 0, "records": 0}
 
     if not root.exists():
         warnings.append(f"Složka {root} neexistuje — nic k validaci.")
@@ -341,6 +377,7 @@ def validate_contributions(
         return {"ok": True, "errors": errors, "warnings": warnings, "stats": stats}
 
     contrib_dirs: set[str] = set()
+    seen_archives: set[str] = set()
     for p in all_files:
         rel = p.relative_to(root)
         stats["files"] += 1
@@ -352,11 +389,18 @@ def validate_contributions(
                 continue
             errors.append(f"Soubor mimo podadresář přispěvatele (<contributor>/...): {rel}")
             continue
+        if len(rel.parts) > 3:
+            errors.append(f"Příliš hluboké zanoření souboru (povoleno max <contributor>/<archive>/<file>): {rel}")
+            continue
 
         contrib_slug = rel.parts[0]
+        archive_subdir = rel.parts[1] if len(rel.parts) == 3 else None
         contrib_dirs.add(contrib_slug)
 
         if p.name == "manifest.json":
+            if len(rel.parts) != 2:
+                errors.append(f"manifest.json musí být přímo v <contributor>/manifest.json: {rel}")
+                continue
             try:
                 manifest = json.loads(p.read_text(encoding="utf-8"))
             except Exception as exc:
@@ -364,12 +408,23 @@ def validate_contributions(
                 continue
             if manifest.get("license") != "CC0-1.0":
                 errors.append(f"Manifest {rel} nemá licenci CC0-1.0")
+            contrib_base = (root / contrib_slug).resolve()
             for fitem in manifest.get("files") or []:
-                fpath = root / contrib_slug / str(fitem.get("path") or "")
+                rel_item = str(fitem.get("path") or "")
+                item_path = Path(rel_item)
+                if not rel_item or item_path.is_absolute() or ".." in item_path.parts:
+                    errors.append(f"Manifest {rel} obsahuje neplatnou cestu {rel_item!r}")
+                    continue
+                fpath = (root / contrib_slug / item_path).resolve()
+                try:
+                    fpath.relative_to(contrib_base)
+                except ValueError:
+                    errors.append(f"Manifest {rel} odkazuje mimo složku přispěvatele: {rel_item}")
+                    continue
                 if not fpath.exists():
-                    errors.append(f"Manifest {rel} odkazuje na chybějící soubor {fitem.get('path')}")
+                    errors.append(f"Manifest {rel} odkazuje na chybějící soubor {rel_item}")
                 elif fitem.get("sha256") and _sha256_file(fpath) != fitem["sha256"]:
-                    errors.append(f"Nesouhlasí SHA-256 pro {contrib_slug}/{fitem.get('path')}")
+                    errors.append(f"Nesouhlasí SHA-256 pro {contrib_slug}/{rel_item}")
             continue
 
         if p.suffix.lower() != ".jsonl":
@@ -412,6 +467,13 @@ def validate_contributions(
             if arch in DEFAULT_EXCLUDED_EXPORT_ARCHIVES:
                 errors.append(f"{rel}:{lineno}: zakázaný nearchivní/soukromý zdroj '{arch}'")
                 continue
+            arch_slug = slugify(arch)
+            seen_archives.add(arch_slug)
+            if archive_subdir and archive_subdir != arch_slug:
+                errors.append(
+                    f"{rel}:{lineno}: podsložka archivu '{archive_subdir}' neodpovídá archivu '{arch_slug}' ve volume_uid"
+                )
+                continue
 
             if kind == "reading":
                 priv = evaluate_public_eligibility(
@@ -430,6 +492,7 @@ def validate_contributions(
                     errors.append(f"{rel}:{lineno}: {box_err}")
 
     stats["contributors"] = len(contrib_dirs)
+    stats["archives"] = sorted(seen_archives)
     return {"ok": len(errors) == 0, "errors": errors, "warnings": warnings, "stats": stats}
 
 

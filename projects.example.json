@@ -1,4 +1,5 @@
 {
+  "data_repo": "C:/cesta/k/czarch-data",
   "excluded_export_archives": ["local", "farni", "soukrome"],
   "projects": [
     {
@@ -7,6 +8,13 @@
       "adapter": "sarson",
       "path": "C:/cesta/k/projektu/Genealogie",
       "enabled": true
+    },
+    {
+      "name": "Moje-Genealogie-Vetev-2",
+      "public_alias": "rodokmen-ukazka",
+      "adapter": "sarson",
+      "path": "C:/cesta/k/projektu/Genealogie/Vetev-2",
+      "enabled": false
     },
     {
       "name": "Obec-Dlouhomilov",

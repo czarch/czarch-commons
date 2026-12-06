@@ -14,7 +14,7 @@ from czarch.adapters import (
     ingest_vzoha_project,
 )
 from czarch.commons import export_to_commons, import_from_commons
-from czarch.config import load_optional_alias_map, run_sync_all
+from czarch.config import load_optional_alias_map, run_export_data, run_sync_all
 from czarch.contributions import export_contribution, import_contributions, validate_contributions
 from czarch.db import CzarchDB
 from czarch.exporters import (
@@ -66,10 +66,19 @@ def _build_parser() -> argparse.ArgumentParser:
     ing.add_argument("--name", default=None, help="Volitelný název zdrojového projektu")
     ing.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
-    sa = sub.add_parser("sync-all", help="Synchronizuje všechny projekty z projects.json, vyčistí staré zdroje a přegeneruje exporty")
+    sa = sub.add_parser("sync-all", help="Synchronizuje všechny projekty z projects.json, vyčistí staré zdroje, přegeneruje exporty a (pokud je nastaveno data_repo) exportuje do czarch-data/contributions/")
     sa.add_argument("--config", default=str(DEFAULT_CONFIG), help="Cesta ke konfiguraci projects.json")
     sa.add_argument("--min-tier", default="T1", choices=("T1", "T2", "T3", "T4"))
     sa.add_argument("--api-base", default="http://127.0.0.1:8765")
+    sa.add_argument("--contributions-dir", default=None, help="Volitelná cílová složka contributions/ (přepíše data_repo z projects.json)")
+    sa.add_argument("--no-contributions", action="store_true", help="Přeskočí automatický export do czarch-data/contributions/")
+
+    ed = sub.add_parser("export-data", help="Synchronizuje aktivní projekty z projects.json a vyexportuje je po archivech do czarch-data/contributions/ včetně validace Privacy Gate")
+    ed.add_argument("--config", default=str(DEFAULT_CONFIG), help="Cesta ke konfiguraci projects.json")
+    ed.add_argument("--out", default=None, help="Volitelná cílová složka contributions/ (výchozí <data_repo>/contributions z projects.json)")
+    ed.add_argument("--no-ingest", action="store_true", help="Pouze vyexportuje aktuální obsah lokální DB bez nového ingestu zdrojových projektů")
+    ed.add_argument("--no-clean", action="store_true", help="Nemazat staré .jsonl soubory v cílových podsložkách přispěvatelů")
+    ed.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
     sub.add_parser("stats", help="Vypíše souhrnné statistiky databáze czarch")
     sc_exp = sub.add_parser("sync-commons", help="Zapíše veřejné záznamy z SQLite DB do Git Commons (commons/)")
@@ -120,11 +129,12 @@ def _build_parser() -> argparse.ArgumentParser:
     eh.add_argument("--include-t2", action="store_true")
     eh.add_argument("--extract-local-crops", action="store_true")
 
-    ct = sub.add_parser("contribute", help="Export append-only příspěvku po Privacy Gate pro Pull Request do contributions/")
+    ct = sub.add_parser("contribute", help="Export append-only příspěvku po Privacy Gate pro Pull Request do contributions/<přispěvatel>/<archiv>/")
     ct.add_argument("--contributor", required=True, help="Veřejná přezdívka přispěvatele (např. obec-dlouhomilov)")
     ct.add_argument("--out", default=str(ROOT / "contributions"), help="Cílový kořen contributions/")
     ct.add_argument("--config", default=str(DEFAULT_CONFIG), help="Volitelná cesta k projects.json pro mapování přezdívek")
     ct.add_argument("--projects", nargs="*", default=None, help="Volitelný filtr zdrojových projektů")
+    ct.add_argument("--no-clean", action="store_true", help="Nemazat staré .jsonl soubory ve složce přispěvatele")
     ct.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
     vc = sub.add_parser("validate-contributions", help="CI validace složky contributions/ (Privacy Gate, 0 skenů, schémata)")
@@ -215,6 +225,20 @@ def main() -> int:
             args.config,
             min_tier=args.min_tier,
             api_base=args.api_base,
+            contributions_dir=args.contributions_dir,
+            export_contributions=not args.no_contributions,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "export-data":
+        res = run_export_data(
+            args.db,
+            args.config,
+            contributions_dir=args.out,
+            ingest=not args.no_ingest,
+            reference_year=args.reference_year,
+            clean=not args.no_clean,
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
@@ -372,6 +396,7 @@ def main() -> int:
                 alias_map=alias_map,
                 source_projects=set(args.projects) if args.projects else None,
                 reference_year=args.reference_year,
+                clean=not args.no_clean,
             )
             print(json.dumps({"contribute": res}, ensure_ascii=False, indent=2))
             return 0

@@ -15,6 +15,7 @@ from .adapters import (
     ingest_vzoha_project,
 )
 from .commons import export_to_commons
+from .contributions import export_contribution, validate_contributions
 from .db import CzarchDB
 from .exporters import (
     export_alto_xml,
@@ -27,6 +28,7 @@ from .exporters import (
 )
 from .privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES
 from .quality import recompute_consensus
+from .util import slugify
 
 
 def load_projects_config(config_path: str | Path) -> dict[str, Any]:
@@ -68,6 +70,71 @@ def public_contributor_name(project: str, alias_map: dict[str, str] | None = Non
     return project
 
 
+def resolve_contributions_dir(
+    cfg: dict[str, Any],
+    contributions_dir: str | Path | None = None,
+) -> Path | None:
+    """Určí cílovou složku `contributions/` (explicitní parametr, `contributions_dir`, nebo `<data_repo>/contributions`)."""
+    if contributions_dir:
+        return Path(contributions_dir)
+    if cfg.get("contributions_dir"):
+        return Path(str(cfg["contributions_dir"]))
+    if cfg.get("data_repo"):
+        return Path(str(cfg["data_repo"])) / "contributions"
+    return None
+
+
+def export_configured_contributions(
+    db: CzarchDB,
+    cfg: dict[str, Any],
+    *,
+    contributions_dir: str | Path | None = None,
+    reference_year: int | None = None,
+    clean: bool = True,
+) -> dict[str, Any]:
+    """Vyexportuje a zvaliduje všechny aktivní projekty z `projects.json` do `czarch-data/contributions/<přispěvatel>/<archiv>/`."""
+    target = resolve_contributions_dir(cfg, contributions_dir)
+    if not target:
+        raise ValueError("V projects.json není nastaveno 'data_repo' ani 'contributions_dir' a nebylo zadáno --out.")
+
+    projects = [p for p in (cfg.get("projects") or []) if p.get("enabled", True)]
+    alias_map = build_alias_map(cfg)
+    raw_excl = cfg.get("excluded_export_archives")
+    excluded_archives = set(raw_excl) if raw_excl is not None else set(DEFAULT_EXCLUDED_EXPORT_ARCHIVES)
+
+    grouped: dict[str, set[str]] = {}
+    for p in projects:
+        name = str(p.get("name") or "").strip()
+        if not name:
+            continue
+        pub_slug = slugify(str(p.get("public_alias") or name).strip())
+        grouped.setdefault(pub_slug, set()).add(name)
+
+    exported: dict[str, Any] = {}
+    for contrib_slug, proj_names in grouped.items():
+        exported[contrib_slug] = export_contribution(
+            db,
+            target,
+            contributor=contrib_slug,
+            alias_map=alias_map,
+            excluded_archives=excluded_archives,
+            source_projects=proj_names,
+            reference_year=reference_year,
+            clean=clean,
+        )
+
+    validation = validate_contributions(target, reference_year=reference_year)
+    if not validation["ok"]:
+        raise ValueError(
+            "Validace exportovaných contributions selhala:\n- " + "\n- ".join(validation["errors"][:20])
+        )
+    return {
+        "contributions_dir": str(target),
+        "contributors": exported,
+        "validation": validation,
+    }
+
+
 def _retry_fs(fn: Any, *args: Any, retries: int = 8, delay: float = 0.15) -> bool:
     """Spustí souborovou operaci s opakováním při přechodném zámku Dropboxu (WinError 5/32)."""
     for attempt in range(retries):
@@ -106,6 +173,8 @@ def sync_all_on_db(
     *,
     min_tier: str = "T1",
     api_base: str = "http://127.0.0.1:8765",
+    contributions_dir: str | Path | None = None,
+    export_contributions: bool = True,
 ) -> dict[str, Any]:
     """Provede úplnou synchronizaci projektů, odstraní neaktivní testovací zdroje a přegeneruje exporty."""
     cdir = Path(commons_dir)
@@ -184,7 +253,21 @@ def sync_all_on_db(
         excluded_archives=excluded_archives,
     )
 
-    return {
+    contrib_res: dict[str, Any] | None = None
+    if export_contributions:
+        target_contrib = resolve_contributions_dir(cfg, contributions_dir)
+        if target_contrib is not None:
+            if target_contrib.exists() or target_contrib.parent.exists():
+                contrib_res = export_configured_contributions(
+                    db,
+                    cfg,
+                    contributions_dir=target_contrib,
+                    clean=True,
+                )
+            else:
+                contrib_res = {"skipped": f"cílový datový repozitář neexistuje: {target_contrib.parent}"}
+
+    result: dict[str, Any] = {
         "purged_projects": purged,
         "ingested": ingested,
         "consensus": consensus,
@@ -199,6 +282,9 @@ def sync_all_on_db(
             "htr": htr_res,
         },
     }
+    if contrib_res is not None:
+        result["contributions"] = contrib_res
+    return result
 
 
 def run_sync_all(
@@ -209,11 +295,77 @@ def run_sync_all(
     *,
     min_tier: str = "T1",
     api_base: str = "http://127.0.0.1:8765",
+    contributions_dir: str | Path | None = None,
+    export_contributions: bool = True,
 ) -> dict[str, Any]:
     """CLI vstupní bod pro úplnou synchronizaci projektů ze souboru `projects.json`."""
     cfg = load_projects_config(config_path)
     db = CzarchDB(db_path)
     try:
-        return sync_all_on_db(db, commons_dir, exports_dir, cfg, min_tier=min_tier, api_base=api_base)
+        return sync_all_on_db(
+            db,
+            commons_dir,
+            exports_dir,
+            cfg,
+            min_tier=min_tier,
+            api_base=api_base,
+            contributions_dir=contributions_dir,
+            export_contributions=export_contributions,
+        )
+    finally:
+        db.close()
+
+
+def run_export_data(
+    db_path: str | Path,
+    config_path: str | Path,
+    *,
+    contributions_dir: str | Path | None = None,
+    ingest: bool = True,
+    reference_year: int | None = None,
+    clean: bool = True,
+) -> dict[str, Any]:
+    """Načte aktivní projekty z `projects.json` (volitelně) a vyexportuje je po archivech do `czarch-data/contributions/`."""
+    cfg = load_projects_config(config_path)
+    db = CzarchDB(db_path)
+    try:
+        ingested: dict[str, Any] = {}
+        consensus: dict[str, Any] | None = None
+        if ingest:
+            projects = [p for p in (cfg.get("projects") or []) if p.get("enabled", True)]
+            for p in projects:
+                name = str(p.get("name") or "").strip()
+                adapter = str(p.get("adapter") or "").strip().lower()
+                path = str(p.get("path") or "").strip()
+                ref_year = p.get("reference_year", reference_year)
+                if not name or not path:
+                    continue
+                if not Path(path).exists():
+                    ingested[name] = {"skipped": f"cesta neexistuje: {path}"}
+                    continue
+                if adapter == "sarson":
+                    ingested[name] = ingest_sarson_project(db, path, project_name=name, reference_year=ref_year)
+                elif adapter == "dlouhomilov":
+                    ingested[name] = ingest_dlouhomilov_project(db, path, project_name=name, reference_year=ref_year)
+                elif adapter in ("ceske_petrovice", "ceske-petrovice", "aron"):
+                    ingested[name] = ingest_ceske_petrovice_project(db, path, project_name=name, reference_year=ref_year)
+                elif adapter == "vzoha":
+                    ingested[name] = ingest_vzoha_project(db, path, project_name=name, reference_year=ref_year)
+                else:
+                    raise ValueError(f"Neznámý adaptér pro projekt {name}: {adapter}")
+            consensus = recompute_consensus(db)
+
+        contrib_res = export_configured_contributions(
+            db,
+            cfg,
+            contributions_dir=contributions_dir,
+            reference_year=reference_year,
+            clean=clean,
+        )
+        out: dict[str, Any] = {"contributions": contrib_res}
+        if ingest:
+            out["ingested"] = ingested
+            out["consensus"] = consensus
+        return out
     finally:
         db.close()

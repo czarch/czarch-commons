@@ -273,7 +273,8 @@ class CzarchDB:
             )
             cur.execute("DELETE FROM volumes WHERE volume_uid = ?", (old_uid,))
         elif old_row and not new_row:
-            cur.execute("UPDATE volumes SET volume_uid = ? WHERE volume_uid = ?", (new_uid, old_uid))
+            new_arch = new_uid.split(":")[1] if new_uid.startswith("czarch:") and len(new_uid.split(":")) >= 3 else old_row["archive_code"]
+            cur.execute("UPDATE volumes SET volume_uid = ?, archive_code = ? WHERE volume_uid = ?", (new_uid, new_arch, old_uid))
 
         # Aktualizace navázaných tabulek včetně scan_uid prefixu
         cur.execute("UPDATE OR IGNORE volume_aliases SET volume_uid = ? WHERE volume_uid = ?", (new_uid, old_uid))
@@ -389,9 +390,11 @@ class CzarchDB:
             merged_records = {**prev_records, **(records or {})}
             prev_notes = json.loads(existing["notes_json"] or "[]")
             merged_notes = list(dict.fromkeys([*prev_notes, *(notes or [])]))
+            uid_arch = volume_uid.split(":")[1] if volume_uid.startswith("czarch:") and len(volume_uid.split(":")) >= 3 else ""
+            resolved_arch = uid_arch if uid_arch and uid_arch != "local" else (arch_code if arch_code != "local" else existing["archive_code"])
             cur.execute(
                 """UPDATE volumes SET
-                   archive_code = COALESCE(NULLIF(?, 'local'), archive_code),
+                   archive_code = ?,
                    portal = COALESCE(NULLIF(portal, ''), ?),
                    portal_id = COALESCE(NULLIF(portal_id, ''), ?),
                    url = COALESCE(NULLIF(url, ''), ?),
@@ -407,7 +410,7 @@ class CzarchDB:
                    updated_at = ?
                    WHERE volume_uid = ?""",
                 (
-                    arch_code,
+                    resolved_arch,
                     parsed.archive_code if parsed else "",
                     portal_id,
                     url or "",

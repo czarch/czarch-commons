@@ -22,15 +22,19 @@ python -X utf8 -m unittest discover -s tests -v
    - Ukázky a sdílené přepisové vrstvy (`czarch-commons`) jsou poskytovány pod licencí **CC0-1.0**.
 5. **Korektní geografické názvosloví:** U sledovaných ukázkových obcí dodržujte historicky správný zápis **Dlouhomilov**, **Medelské**, **Benkov** a **České Petrovice**.
 
-## Jak poslat přepisy přes Pull Request (`contributions/`)
+## Jak poslat přepisy přes Pull Request (`czarch/czarch-data`)
 
-1. Lokálně synchronizujte své projekty (`python -X utf8 czarch.py sync-all`).
-2. Vygenerujte čistý append-only balíček pod anonymní přezdívkou:
+Veřejné přepisy (`CC0-1.0`) se sbírají v datovém repozitáři **[`github.com/czarch/czarch-data`](https://github.com/czarch/czarch-data)** ve struktuře `contributions/<přezdívka>/<archiv>/<svazek>__<hash>.jsonl`:
+
+1. V lokálním `data_local/projects.json` nastavte své projekty a cestu `"data_repo"` ke klonu `czarch-data`.
+2. Vygenerujte a zvalidujte čistý append-only balíček pod anonymní přezdívkou:
    ```bash
-   python -X utf8 czarch.py contribute --contributor moje-prezdivka
-   python -X utf8 czarch.py validate-contributions --dir contributions
+   python -X utf8 czarch.py export-data
+   # případně pro jednoho přispěvatele:
+   python -X utf8 czarch.py contribute --contributor moje-prezdivka --out ../czarch-data/contributions
+   python -X utf8 czarch.py validate-contributions --dir ../czarch-data/contributions
    ```
-3. Otevřete Pull Request obsahující pouze složku `contributions/moje-prezdivka/` (CI kontroluje Privacy Gate, schémata i zákaz binárních skenů automaticky).
+3. V repozitáři `czarch-data` otevřete Pull Request obsahující pouze složku `contributions/moje-prezdivka/` (CI kontroluje Privacy Gate, podsložky archivů, schémata i zákaz binárních skenů automaticky).
 
 ## Kam se hodí příspěvky
 - Nové **adaptéry** v `czarch/adapters/` pro další genealogické, kronikářské a archivní projekty.

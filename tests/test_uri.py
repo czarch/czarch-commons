@@ -30,11 +30,14 @@ class TestUriAndAliases(unittest.TestCase):
         cases = [
             ("https://aron.vychodoceskearchivy.cz/apu/1a0b2337-1111-2222-3333-444455556666/dao/x/file/y", "czarch:soa-zamrsk:1a0b2337-1111-2222-3333-444455556666", None),
             ("https://www.portafontium.eu/register/soap-pn/nepomuk-33", "czarch:soa-plzen:nepomuk-33", None),
-            ("https://ebadatelna.soapraha.cz/d/1234/5", "czarch:soa-praha:1234", None),
+            ("https://www.portafontium.eu/register/soap-pj/blovice-24", "czarch:soa-plzen:blovice-24", None),
+            ("https://ebadatelna.soapraha.cz/d/1234/5", "czarch:soa-praha:1234", 5),
+            ("https://ebadatelna.soapraha.cz/pages/MatrikaPage/matrikaId/1234", "czarch:soa-praha:1234", None),
             ("https://ebadatelna.soapraha.cz/pages/ArchivaliePage/archivalieId/456", "czarch:soa-praha:a-456", None),
             ("https://digi.ceskearchivy.cz/123456/65", "czarch:soa-trebon:123456", 65),
             ("https://digi.soalitomerice.cz/da/permalink?xid=11223344-5566-7788-99aa-bbccddeeff00", "czarch:soa-litomerice:11223344-5566-7788-99aa-bbccddeeff00", None),
             ("https://www.mza.cz/actapublica/matrika/detail/7008", "czarch:mza-brno:7008", None),
+            ("https://www.mza.cz/aron/apu/d4a61780-da2e-4276-89f2-5d47d83230ba/dao/x/file/y", "czarch:mza-brno:d4a61780-da2e-4276-89f2-5d47d83230ba", None),
             ("https://katalog.ahmp.cz/pragapublica/permalink?xid=ABCDEF0123456789ABCDEF0123456789&scan=12", "czarch:ahmp:ABCDEF0123456789ABCDEF0123456789", 12),
             ("https://badatelna.ostrava.cz/vademecum/permalink?xid=B7FD1E94240911EBB794000C29D8B843", "czarch:amo-ostrava:b7fd1e94-2409-11eb-b794-000c29d8b843", None),
         ]
