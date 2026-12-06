@@ -18,7 +18,7 @@ from .privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES, evaluate_public_eligibili
 from .quality import recompute_consensus
 from .util import safe_write_bytes, safe_write_text
 
-DEFAULT_SNAPSHOT_URL = "https://github.com/czarch/czarch-commons/releases/latest/download/czarch-public.db.gz"
+DEFAULT_SNAPSHOT_URL = "https://github.com/czarch/czarch-data/releases/latest/download/czarch-public.db.gz"
 
 
 def _utcnow() -> str:

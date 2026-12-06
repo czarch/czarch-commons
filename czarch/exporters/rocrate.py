@@ -28,6 +28,7 @@ ROCRATE_CONTEXT = "https://w3id.org/ro/crate/1.1/context"
 ROCRATE_SPEC = "https://w3id.org/ro/crate/1.1"
 CC0_URL = "https://creativecommons.org/publicdomain/zero/1.0/"
 REPO_URL = "https://github.com/czarch/czarch-commons"
+DATA_REPO_URL = "https://github.com/czarch/czarch-data"
 BINARY_SCAN_EXTS = FORBIDDEN_EXTENSIONS - {".zip"}
 
 
@@ -561,7 +562,13 @@ def export_rocrate(
                     "scheme": "url",
                     "relation_type": {"id": "issupplementedby"},
                     "resource_type": {"id": "software"},
-                }
+                },
+                {
+                    "identifier": DATA_REPO_URL,
+                    "scheme": "url",
+                    "relation_type": {"id": "isderivedfrom"},
+                    "resource_type": {"id": "dataset"},
+                },
             ],
         },
         "czarch_summary": {

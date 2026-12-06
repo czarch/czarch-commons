@@ -68,8 +68,9 @@ python -X utf8 czarch.py publish-nrp exports/rocrate --dry-run
 
 ## Průběžná komunitní automatizace a NRP (`RO-Crate 1.1`)
 
-* **Průběžný sběr bez merge konfliktů (`contributions/<přezdívka>/`):** Příkaz `czarch.py contribute` vyexportuje pouze záznamy schválené bránou `Privacy Gate` do append-only JSONL balíčku pro Pull Request. GitHub Action [`.github/workflows/ci.yml`](.github/workflows/ci.yml) při každém PR automaticky spustí testy, hlídá zákaz binárních skenů a validuje `contributions/`.
-* **Synchronizace zpět ke badatelům (`czarch.py pull`):** Veřejně přepočtený SQLite snapshot (`czarch-public.db.gz`) z GitHub Releases lze kdykoli bezpečně sloučit do lokální databáze příkazem `pull` (lokální soukromé záznamy a `privacy_overrides` zůstávají zachovány).
+* **Datový repozitář komunity (`czarch-data`):** Veškeré průběžné přepisy (`contributions/`), veřejné snapshoty (`czarch-public.db.gz`) i měsíční vydání jsou soustředěny v odděleném datovém repozitáři **https://github.com/czarch/czarch-data** (`CC0-1.0`).
+* **Průběžný sběr bez merge konfliktů (`contributions/<přezdívka>/`):** Příkaz `czarch.py contribute` vyexportuje pouze záznamy schválené bránou `Privacy Gate` do append-only JSONL balíčku pro Pull Request do `czarch/czarch-data`. GitHub Action při každém PR automaticky spustí validaci, hlídá zákaz binárních skenů a ověří `contributions/`.
+* **Synchronizace zpět ke badatelům (`czarch.py pull`):** Veřejně přepočtený SQLite snapshot (`czarch-public.db.gz`) z GitHub Releases v `czarch/czarch-data` lze kdykoli bezpečně sloučit do lokální databáze příkazem `pull` (lokální soukromé záznamy a `privacy_overrides` zůstávají zachovány).
 * **Archivace do EOSC CZ / NRP ([`.github/workflows/release-and-nrp.yml`](.github/workflows/release-and-nrp.yml)):** Pravidelná či ručně spuštěná workflow vytvoří snapshot + validovaný **RO-Crate 1.1** balíček (`ro-crate-metadata.json`, `ro-crate-preview.html`, `nrp-metadata.json`, `czarch-rocrate.zip`) a umí jej přes `publish-nrp` nahrát do komunity `czarch-commons` na `data.narodni-repozitar.cz` (s tokenem `NRP_API_TOKEN` v GitHub Secrets).
 
 ---
