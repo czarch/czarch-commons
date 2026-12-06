@@ -15,7 +15,7 @@ from .adapters import (
     ingest_vzoha_project,
 )
 from .commons import export_to_commons
-from .contributions import export_contribution, validate_contributions
+from .contributions import export_archive_tree, validate_contributions
 from .db import CzarchDB
 from .exporters import (
     export_alto_xml,
@@ -28,7 +28,6 @@ from .exporters import (
 )
 from .privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES
 from .quality import recompute_consensus
-from .util import slugify
 
 
 def load_projects_config(config_path: str | Path) -> dict[str, Any]:
@@ -74,13 +73,13 @@ def resolve_contributions_dir(
     cfg: dict[str, Any],
     contributions_dir: str | Path | None = None,
 ) -> Path | None:
-    """Určí cílovou složku `contributions/` (explicitní parametr, `contributions_dir`, nebo `<data_repo>/contributions`)."""
+    """Určí cílový kořen datového repozitáře (`czarch-data` -> `<archiv>/<lokace>/<typ>/`)."""
     if contributions_dir:
         return Path(contributions_dir)
+    if cfg.get("data_repo"):
+        return Path(str(cfg["data_repo"]))
     if cfg.get("contributions_dir"):
         return Path(str(cfg["contributions_dir"]))
-    if cfg.get("data_repo"):
-        return Path(str(cfg["data_repo"])) / "contributions"
     return None
 
 
@@ -92,7 +91,7 @@ def export_configured_contributions(
     reference_year: int | None = None,
     clean: bool = True,
 ) -> dict[str, Any]:
-    """Vyexportuje a zvaliduje všechny aktivní projekty z `projects.json` do `czarch-data/contributions/<přispěvatel>/<archiv>/`."""
+    """Vyexportuje a zvaliduje všechny aktivní projekty z `projects.json` do `<data_repo>/<archiv>/<lokace>/<typ>/`."""
     target = resolve_contributions_dir(cfg, contributions_dir)
     if not target:
         raise ValueError("V projects.json není nastaveno 'data_repo' ani 'contributions_dir' a nebylo zadáno --out.")
@@ -101,36 +100,27 @@ def export_configured_contributions(
     alias_map = build_alias_map(cfg)
     raw_excl = cfg.get("excluded_export_archives")
     excluded_archives = set(raw_excl) if raw_excl is not None else set(DEFAULT_EXCLUDED_EXPORT_ARCHIVES)
+    enabled_names = {str(p.get("name") or "").strip() for p in projects if str(p.get("name") or "").strip()}
 
-    grouped: dict[str, set[str]] = {}
-    for p in projects:
-        name = str(p.get("name") or "").strip()
-        if not name:
-            continue
-        pub_slug = slugify(str(p.get("public_alias") or name).strip())
-        grouped.setdefault(pub_slug, set()).add(name)
-
-    exported: dict[str, Any] = {}
-    for contrib_slug, proj_names in grouped.items():
-        exported[contrib_slug] = export_contribution(
-            db,
-            target,
-            contributor=contrib_slug,
-            alias_map=alias_map,
-            excluded_archives=excluded_archives,
-            source_projects=proj_names,
-            reference_year=reference_year,
-            clean=clean,
-        )
+    exported = export_archive_tree(
+        db,
+        target,
+        alias_map=alias_map,
+        excluded_archives=excluded_archives,
+        source_projects=enabled_names or None,
+        reference_year=reference_year,
+        clean=clean,
+        anonymize_sources=True,
+    )
 
     validation = validate_contributions(target, reference_year=reference_year)
     if not validation["ok"]:
         raise ValueError(
-            "Validace exportovaných contributions selhala:\n- " + "\n- ".join(validation["errors"][:20])
+            "Validace exportovaného datového stromu selhala:\n- " + "\n- ".join(validation["errors"][:20])
         )
     return {
-        "contributions_dir": str(target),
-        "contributors": exported,
+        "data_dir": str(target),
+        "export": exported,
         "validation": validation,
     }
 

@@ -66,18 +66,18 @@ def _build_parser() -> argparse.ArgumentParser:
     ing.add_argument("--name", default=None, help="Volitelný název zdrojového projektu")
     ing.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
-    sa = sub.add_parser("sync-all", help="Synchronizuje všechny projekty z projects.json, vyčistí staré zdroje, přegeneruje exporty a (pokud je nastaveno data_repo) exportuje do czarch-data/contributions/")
+    sa = sub.add_parser("sync-all", help="Synchronizuje všechny projekty z projects.json, vyčistí staré zdroje, přegeneruje exporty a (pokud je nastaveno data_repo) exportuje do czarch-data (<archiv>/<lokace>/<typ>/)")
     sa.add_argument("--config", default=str(DEFAULT_CONFIG), help="Cesta ke konfiguraci projects.json")
     sa.add_argument("--min-tier", default="T1", choices=("T1", "T2", "T3", "T4"))
     sa.add_argument("--api-base", default="http://127.0.0.1:8765")
-    sa.add_argument("--contributions-dir", default=None, help="Volitelná cílová složka contributions/ (přepíše data_repo z projects.json)")
-    sa.add_argument("--no-contributions", action="store_true", help="Přeskočí automatický export do czarch-data/contributions/")
+    sa.add_argument("--contributions-dir", default=None, help="Volitelný cílový kořen datového repozitáře (přepíše data_repo z projects.json)")
+    sa.add_argument("--no-contributions", action="store_true", help="Přeskočí automatický export do datového repozitáře czarch-data")
 
-    ed = sub.add_parser("export-data", help="Synchronizuje aktivní projekty z projects.json a vyexportuje je po archivech do czarch-data/contributions/ včetně validace Privacy Gate")
+    ed = sub.add_parser("export-data", help="Synchronizuje aktivní projekty z projects.json a vyexportuje je do czarch-data (<archiv>/<lokace>/<typ>/) včetně validace Privacy Gate")
     ed.add_argument("--config", default=str(DEFAULT_CONFIG), help="Cesta ke konfiguraci projects.json")
-    ed.add_argument("--out", default=None, help="Volitelná cílová složka contributions/ (výchozí <data_repo>/contributions z projects.json)")
+    ed.add_argument("--out", default=None, help="Volitelný cílový kořen datového repozitáře (výchozí data_repo z projects.json)")
     ed.add_argument("--no-ingest", action="store_true", help="Pouze vyexportuje aktuální obsah lokální DB bez nového ingestu zdrojových projektů")
-    ed.add_argument("--no-clean", action="store_true", help="Nemazat staré .jsonl soubory v cílových podsložkách přispěvatelů")
+    ed.add_argument("--no-clean", action="store_true", help="Nemazat staré .jsonl soubory v archivních složkách")
     ed.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
     sub.add_parser("stats", help="Vypíše souhrnné statistiky databáze czarch")
@@ -137,12 +137,12 @@ def _build_parser() -> argparse.ArgumentParser:
     ct.add_argument("--no-clean", action="store_true", help="Nemazat staré .jsonl soubory ve složce přispěvatele")
     ct.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
-    vc = sub.add_parser("validate-contributions", help="CI validace složky contributions/ (Privacy Gate, 0 skenů, schémata)")
-    vc.add_argument("--dir", default=str(ROOT / "contributions"), help="Cesta ke složce contributions/")
+    vc = sub.add_parser("validate-contributions", help="CI validace datového repozitáře (<archiv>/<lokace>/<typ>/ i starší contributions/): Privacy Gate, 0 skenů, schémata")
+    vc.add_argument("--dir", default=str(ROOT / "contributions"), help="Cesta ke kořenu datového repozitáře (nebo contributions/)")
     vc.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
-    ic = sub.add_parser("import-contributions", help="Zvaliduje a načte složku contributions/ do databáze czarch")
-    ic.add_argument("--dir", default=str(ROOT / "contributions"), help="Cesta ke složce contributions/")
+    ic = sub.add_parser("import-contributions", help="Zvaliduje a načte datový strom (<archiv>/<lokace>/<typ>/ i starší contributions/) do databáze czarch")
+    ic.add_argument("--dir", default=str(ROOT / "contributions"), help="Cesta ke kořenu datového repozitáře (nebo contributions/)")
     ic.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
     bs = sub.add_parser("build-snapshot", help="Sestaví veřejný gzipovaný SQLite snapshot (czarch-public.db.gz)")

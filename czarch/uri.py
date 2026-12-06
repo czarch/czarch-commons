@@ -95,6 +95,8 @@ def canonical_scan_uri(volume_uri: str, scan_index: int | str) -> str:
 def infer_archive_from_text(*texts: str) -> str:
     """Odhadne kód archivu z textového popisu archivu/svazku."""
     joined = normalize_ascii(" ".join(t for t in texts if t))
+    if joined.startswith(("mza ", "moravsky zemsky archiv")):
+        return "mza-brno"
     if any(k in joined for k in ("opava", "zao", "soka sumperk", "okresni urad zabreh", "okresni hejtmanstvi zabreh", "osp zabreh", "soka novy jicin", "soka prerov", "digi.archives.cz")):
         return "za-opava"
     if re.search(r"\b(?:za|od|su|hr|bu|fr|cv)\s+[ivx]{1,5}\s+\d+", joined):

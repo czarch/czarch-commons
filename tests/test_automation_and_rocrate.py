@@ -195,7 +195,7 @@ class TestAutomationAndRocrate(unittest.TestCase):
             self.assertFalse(val_bad["ok"])
             self.assertGreaterEqual(len(val_bad["errors"]), 3)
 
-    def test_archive_subfolders_cleanup_and_config_grouping(self) -> None:
+    def test_archive_location_type_tree_anonymization_and_consensus(self) -> None:
         self.assertEqual(
             DEFAULT_SNAPSHOT_URL,
             "https://github.com/czarch/czarch-data/releases/latest/download/czarch-public.db.gz",
@@ -205,7 +205,7 @@ class TestAutomationAndRocrate(unittest.TestCase):
             db = CzarchDB(t / "multi.db")
             v_plz = db.resolve_or_register_volume(
                 url="https://www.portafontium.eu/register/soap-pn/nepomuk-33",
-                svazek_text="Nepomuk 33",
+                svazek_text="Nepomuk 33, Matrika oddaných",
                 signature="Nepomuk 33",
             )
             s_plz = db.upsert_scan(volume_uid=v_plz, scan_index=20, permalink="https://www.portafontium.eu/register/soap-pn/nepomuk-33")
@@ -217,18 +217,49 @@ class TestAutomationAndRocrate(unittest.TestCase):
                     "source_project": "RodokmenA",
                     "source_adapter": "sarson",
                     "source_record_key": "r_plz",
+                    "model_id": "claude-sonnet-4",
                     "record_type": "O",
+                    "event_date_raw": "24.11.1873",
+                    "event_date_iso": "1873-11-24",
                     "event_year": 1873,
                     "settlement": "Soběsuky",
+                    "house_number": "17",
+                    "title": "Sňatek Vítovec",
                     "orig_text": "Karel Vitovec a Marie Nemeckova",
+                    "cs_text": "Karel Vítovec a Marie Němečková",
+                    "summary_text": "Sňatek Soběsuky čp. 17",
+                    "permalink": "https://www.portafontium.eu/register/soap-pn/nepomuk-33",
+                    "is_public_eligible": 1,
+                }
+            )
+            # Druhý nezávislý projekt pro tentýž snímek -> po reimportu z anonymního stromu musí zůstat T2!
+            db.upsert_reading(
+                {
+                    "volume_uid": v_plz,
+                    "scan_uid": s_plz,
+                    "scan_index": 20,
+                    "source_project": "ObecNepomuk",
+                    "source_adapter": "vzoha",
+                    "source_record_key": "o_plz",
+                    "model_id": "gemini-2.5-pro",
+                    "record_type": "O",
+                    "event_date_raw": "24.11.1873",
+                    "event_date_iso": "1873-11-24",
+                    "event_year": 1873,
+                    "settlement": "Soběsuky",
+                    "house_number": "17",
+                    "title": "Sňatek Vítovec",
+                    "orig_text": "Karel Vitovec a Marie Nemeckova",
+                    "cs_text": "Karel Vítovec a Marie Němečková",
+                    "summary_text": "Sňatek Soběsuky čp. 17",
                     "permalink": "https://www.portafontium.eu/register/soap-pn/nepomuk-33",
                     "is_public_eligible": 1,
                 }
             )
             v_pha = db.resolve_or_register_volume(
                 url="https://ebadatelna.soapraha.cz/d/4443/226",
-                svazek_text="Buštěhrad 19",
-                signature="Buštěhrad 19",
+                svazek_text="Buštěhrad 17, O 1889–1920",
+                signature="Buštěhrad 17, O 1889–1920",
             )
             s_pha = db.upsert_scan(volume_uid=v_pha, scan_index=226, permalink="https://ebadatelna.soapraha.cz/d/4443/226")
             db.upsert_reading(
@@ -250,38 +281,72 @@ class TestAutomationAndRocrate(unittest.TestCase):
             recompute_consensus(db)
 
             data_repo = t / "czarch-data"
-            stale_file = data_repo / "contributions" / "rodokmen-kb" / "legacy_stale.jsonl"
+            stale_file = data_repo / "soa-plzen" / "stara" / "matriky" / "legacy_stale.jsonl"
             stale_file.parent.mkdir(parents=True, exist_ok=True)
             stale_file.write_text("{}\n", encoding="utf-8")
 
             cfg = {
                 "data_repo": str(data_repo),
                 "projects": [
-                    {"name": "RodokmenA", "public_alias": "rodokmen-kb", "adapter": "sarson", "path": "x", "enabled": True},
-                    {"name": "RodokmenB", "public_alias": "rodokmen-kb", "adapter": "sarson", "path": "y", "enabled": True},
+                    {"name": "RodokmenA", "public_alias": "rodokmen-tajny", "adapter": "sarson", "path": "x", "enabled": True},
+                    {"name": "RodokmenB", "public_alias": "rodokmen-tajny", "adapter": "sarson", "path": "y", "enabled": True},
+                    {"name": "ObecNepomuk", "public_alias": "obec-nepomuk", "adapter": "vzoha", "path": "z", "enabled": True},
                 ],
             }
             exp = export_configured_contributions(db, cfg, reference_year=2026, clean=True)
             db.close()
 
-            self.assertTrue(exp["validation"]["ok"])
+            self.assertTrue(exp["validation"]["ok"], exp["validation"]["errors"])
+            self.assertEqual(exp["validation"]["stats"]["layout"], "archive-location-type")
             self.assertFalse(stale_file.exists())
             self.assertEqual(exp["validation"]["stats"]["archives"], ["soa-plzen", "soa-praha"])
-            contrib_dir = data_repo / "contributions" / "rodokmen-kb"
-            self.assertTrue((contrib_dir / "soa-plzen").is_dir())
-            self.assertTrue((contrib_dir / "soa-praha").is_dir())
-            manifest = json.loads((contrib_dir / "manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(sorted(manifest["archives"].keys()), ["soa-plzen", "soa-praha"])
-            self.assertTrue(all("/" in f["path"] for f in manifest["files"]))
+            self.assertEqual(exp["validation"]["stats"]["types"], ["matriky"])
 
-            # Mismatch mezi podsložkou archivu a volume_uid musí validace zamítnout
-            bad_sub = t / "bad_archive_dir" / "rodokmen-kb" / "za-opava"
-            bad_sub.mkdir(parents=True)
-            plz_file = next((contrib_dir / "soa-plzen").glob("*.jsonl"))
-            (bad_sub / plz_file.name).write_text(plz_file.read_text(encoding="utf-8"), encoding="utf-8")
-            val_mismatch = validate_contributions(t / "bad_archive_dir", reference_year=2026)
-            self.assertFalse(val_mismatch["ok"])
-            self.assertTrue(any("neodpovídá archivu" in e for e in val_mismatch["errors"]))
+            # Adresářová struktura: <archiv>/<lokace>/<typ>/<svazek>__<hash>.jsonl (bez rodokmenů!)
+            self.assertTrue((data_repo / "soa-plzen" / "nepomuk" / "matriky").is_dir())
+            self.assertTrue((data_repo / "soa-praha" / "bustehrad" / "matriky").is_dir())
+            self.assertFalse((data_repo / "rodokmen-tajny").exists())
+            manifest = json.loads((data_repo / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["layout"], "archive-location-type")
+            self.assertEqual(sorted(manifest["archives"].keys()), ["soa-plzen", "soa-praha"])
+            self.assertTrue(all(len(Path(f["path"]).parts) == 4 for f in manifest["files"]))
+
+            # Ověřit, že žádný exportovaný soubor neobsahuje název rodokmenu
+            for p in data_repo.rglob("*"):
+                if p.is_file():
+                    txt = p.read_text(encoding="utf-8")
+                    self.assertNotIn("RodokmenA", txt)
+                    self.assertNotIn("RodokmenB", txt)
+                    self.assertNotIn("rodokmen-tajny", txt)
+
+            # Reimport z anonymizovaného archivního stromu musí zachovat T2 konsenzus mezi 2 nezávislými zdroji
+            reimp_db = CzarchDB(t / "reimp.db")
+            try:
+                imp = import_contributions(reimp_db, data_repo, reference_year=2026)
+                self.assertEqual(imp["readings"], 3)
+                plz_row = reimp_db.conn.execute(
+                    "SELECT final_tier, t2_reason, distinct_projects FROM consensus_entries WHERE volume_uid = ?",
+                    (v_plz,),
+                ).fetchone()
+                self.assertEqual(plz_row["final_tier"], "T2")
+                self.assertEqual(plz_row["t2_reason"], "multi_source_diverse")
+                self.assertEqual(plz_row["distinct_projects"], 2)
+            finally:
+                reimp_db.close()
+
+            # Validátor zamítne nesprávný archiv i neplatný typ pramene
+            bad_root = t / "bad_tree"
+            plz_file = next((data_repo / "soa-plzen" / "nepomuk" / "matriky").glob("*.jsonl"))
+            wrong_arch = bad_root / "za-opava" / "nepomuk" / "matriky"
+            wrong_arch.mkdir(parents=True)
+            (wrong_arch / plz_file.name).write_text(plz_file.read_text(encoding="utf-8"), encoding="utf-8")
+            wrong_type = bad_root / "soa-plzen" / "nepomuk" / "neplatny-typ"
+            wrong_type.mkdir(parents=True)
+            (wrong_type / plz_file.name).write_text(plz_file.read_text(encoding="utf-8"), encoding="utf-8")
+            val_bad = validate_contributions(bad_root, reference_year=2026)
+            self.assertFalse(val_bad["ok"])
+            self.assertTrue(any("neodpovídá archivu" in e for e in val_bad["errors"]))
+            self.assertTrue(any("Neznámý typ pramene" in e for e in val_bad["errors"]))
 
     def test_build_public_snapshot_and_pull_via_http(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
