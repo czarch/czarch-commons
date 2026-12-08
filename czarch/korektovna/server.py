@@ -13,6 +13,7 @@ from typing import Any
 
 from ..config import load_projects_config, sync_all_on_db
 from ..db import CzarchDB
+from ..exporters import build_matriky_index_tsv_rows
 from ..mcp_server import tool_lookup_scan
 from ..quality import recompute_consensus
 from ..reports import build_corrections_data, format_corrections_markdown
@@ -81,7 +82,7 @@ def _enrich_entry_with_readings(
             """SELECT reading_id, source_project, source_adapter, source_record_key, model_id,
                       read_method, event_date_raw, event_date_iso, settlement, house_number,
                       title, orig_text, cs_text, summary_text, source_status, q_score,
-                      local_preview_path, permalink
+                      local_preview_path, permalink, data_license, attribution
                FROM readings WHERE entry_uid = ? ORDER BY q_score DESC""",
             (entry["entry_uid"],),
         ).fetchall()
@@ -105,6 +106,8 @@ def _enrich_entry_with_readings(
     out["model_diversity"] = int(entry.get("model_diversity") or 1)
     out["is_forced_private"] = bool(ov and ov[0] == 1)
     out["source_projects"] = list(dict.fromkeys(r["source_project"] for r in readings))
+    out["data_license"] = "CC-BY-4.0" if any((r.get("data_license") or "") == "CC-BY-4.0" for r in readings) else "CC0-1.0"
+    out["attributions"] = list(dict.fromkeys(r["attribution"] for r in readings if r.get("attribution")))
     out["readings"] = readings
     return out
 
@@ -208,15 +211,62 @@ def create_server(
                 return
 
             if path == "/api/disputes":
+                source_f = (qs.get("source", [""])[0] or "").strip().lower()
+                archive_f = (qs.get("archive", [""])[0] or "").strip()
+                limit = max(1, min(500, int(qs.get("limit", ["100"])[0])))
+                sql = """
+                    SELECT c.* FROM consensus_entries c
+                    JOIN volumes v ON c.volume_uid = v.volume_uid
+                    WHERE c.has_dispute = 1
+                """
+                params: list[Any] = []
+                if source_f == "matriky-index":
+                    sql += " AND EXISTS (SELECT 1 FROM readings r WHERE r.entry_uid = c.entry_uid AND r.source_adapter = 'matriky_index')"
+                elif source_f == "local":
+                    sql += " AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.entry_uid = c.entry_uid AND r.source_adapter = 'matriky_index')"
+                if archive_f:
+                    sql += " AND v.archive_code = ?"
+                    params.append(archive_f)
+                sql += " ORDER BY c.updated_at DESC, c.final_q_score ASC LIMIT ?"
+                params.append(limit)
                 with app.lock:
                     ov_map = app.db.get_privacy_overrides()
                     rows = [
                         _enrich_entry_with_readings(app.db, dict(r), privacy_overrides=ov_map)
-                        for r in app.db.conn.execute(
-                            "SELECT * FROM consensus_entries WHERE has_dispute = 1 ORDER BY updated_at DESC, final_q_score ASC LIMIT 100"
-                        ).fetchall()
+                        for r in app.db.conn.execute(sql, params).fetchall()
                     ]
-                self._send_json({"count": len(rows), "items": rows})
+                self._send_json({"count": len(rows), "source": source_f, "items": rows})
+                return
+
+            if path == "/api/matriky-index-tsv":
+                only_ver = (qs.get("only_verified", ["1"])[0] or "1").lower() in ("1", "true", "yes")
+                fmt = (qs.get("format", ["tsv"])[0] or "tsv").lower()
+                download = (qs.get("download", ["0"])[0] or "0").lower() in ("1", "true")
+                with app.lock:
+                    items = build_matriky_index_tsv_rows(app.db, only_verified=only_ver)
+                if fmt == "json":
+                    self._send_json({"count": len(items), "only_verified": only_ver, "items": items})
+                    return
+                tsv_header = "snimek\tdatum\ttyp\tobec\tosoby\tostatni\tjistota\tcetl\todkaz"
+                lines_out: list[str] = []
+                current_book = None
+                for it in items:
+                    if it["book_path"] != current_book:
+                        current_book = it["book_path"]
+                        if lines_out:
+                            lines_out.append("")
+                        lines_out.append(f"# {current_book}")
+                        lines_out.append(tsv_header)
+                    lines_out.append(it["line"])
+                raw_tsv = ("\n".join(lines_out) + ("\n" if lines_out else "")).encode("utf-8")
+                self.send_response(200)
+                self._send_cors()
+                self.send_header("Content-Type", "text/tab-separated-values; charset=utf-8")
+                if download:
+                    self.send_header("Content-Disposition", 'attachment; filename="precteno_overeno.tsv"')
+                self.send_header("Content-Length", str(len(raw_tsv)))
+                self.end_headers()
+                self.wfile.write(raw_tsv)
                 return
 
             if path == "/api/review-queue":

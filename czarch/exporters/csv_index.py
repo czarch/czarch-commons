@@ -908,6 +908,118 @@ def export_upstream_sdileni(
     }
 
 
+def build_matriky_index_tsv_rows(
+    db: CzarchDB,
+    *,
+    only_verified: bool = True,
+    reference_year: int | None = None,
+) -> list[dict[str, Any]]:
+    """Vrátí řádky `precteno.tsv` (9 sloupců vč. `, ověřil ...`) pro záznamy způsobilé do `pe-pan/matriky-index`."""
+    ref_year = reference_year or datetime.date.today().year
+    cur = db.conn.cursor()
+    where_verified = "AND (c.final_tier IN ('T3', 'T4') OR EXISTS (SELECT 1 FROM verifications v WHERE v.entry_uid = c.entry_uid))" if only_verified else ""
+    rows = cur.execute(
+        f"""SELECT c.*, v.archive_code, v.portal_id, v.url AS vol_url, v.signature, v.title AS vol_title, v.places_json
+            FROM consensus_entries c
+            JOIN volumes v ON c.volume_uid = v.volume_uid
+            WHERE c.matriky_index_eligible = 1
+              AND c.scan_index IS NOT NULL
+              AND v.is_public_eligible = 1
+              AND v.url LIKE 'http%'
+              {where_verified}
+            ORDER BY v.archive_code, c.volume_uid, c.scan_index, c.entry_uid"""
+    ).fetchall()
+
+    out: list[dict[str, Any]] = []
+    for raw in rows:
+        e = dict(raw)
+        arch = e["archive_code"]
+        vol_url = _clean_portal_url(str(e.get("vol_url") or ""))
+        if not vol_url.startswith(("https://", "http://")):
+            continue
+        is_zayt = "zayt.org" in vol_url.lower()
+        idx_arch = "zayt" if is_zayt else (SDILENI_INDEX_ARCHIVE.get(arch) or arch)
+        pid = str(e.get("portal_id") or e["volume_uid"].split(":")[-1]).strip()
+        vol_stub = {"url": vol_url, "signature": e.get("signature"), "title": e.get("vol_title")}
+        kniha_id = _resolve_index_book_id(idx_arch, pid, vol_stub)
+
+        snimek_str = str(e["scan_index"]).strip()
+        if not snimek_str or (idx_arch == "portafontium" and re.search(r"\d{4}-[a-z]", snimek_str)):
+            continue
+        raw_typ = str(e.get("record_type") or "J").strip().upper()[:1] or "J"
+        typ = "P" if raw_typ == "G" else ("J" if raw_typ in ("I", "C") else raw_typ)
+        if typ not in _INDEX_TYPY:
+            typ = "J"
+
+        datum = str(e.get("event_date_iso") or "").strip()
+        if not (_INDEX_DATUM_RE.fullmatch(datum) or (typ == "J" and not datum)):
+            yr = e.get("event_year")
+            if yr and _INDEX_DATUM_RE.fullmatch(str(yr)):
+                datum = str(yr)
+            elif typ == "J":
+                datum = ""
+            else:
+                continue
+        yrs = [int(r) for r in re.findall(r"(?<!\d)(1[0-9]{3}|20[0-9]{2})(?!\d)", datum)]
+        if typ in _INDEX_LHUTA and yrs and max(yrs) > ref_year - _INDEX_LHUTA[typ]:
+            continue
+
+        sett = _clean_public_text(e.get("settlement"))
+        house = _clean_public_text(e.get("house_number"))
+        obec = f"{sett} {house}".strip() if sett and house else sett
+        if _INDEX_OBEC_OSOBY_RE.match(obec):
+            obec = ""
+
+        vol_places = [str(p).strip() for p in json.loads(e.get("places_json") or "[]") if _is_valid_place_name(p)]
+        all_place_names = [*vol_places, *([sett] if sett else [])]
+        osoby_str = _clean_public_text(_format_persons_for_index(e.get("persons_json"), place_names=all_place_names))
+        raw_orig = str(e.get("merged_orig") or "").strip()
+        if raw_orig:
+            ostatni_str = _truncate_word_boundary(_clean_public_text(re.sub(r"\s*\r?\n\s*", "; ", raw_orig)), 450)
+        else:
+            ostatni_str = _truncate_word_boundary(_clean_public_text(_strip_genealogy_ids(e.get("merged_cs") or e.get("merged_summary") or "")), 450)
+
+        jistota = "vysoká" if e["final_tier"] in ("T2", "T3", "T4") else ("střední" if float(e["final_q_score"]) >= 0.6 else "nízká")
+        reading_rows = [
+            dict(r)
+            for r in cur.execute(
+                "SELECT model_id, created_at FROM readings WHERE entry_uid = ? ORDER BY q_score DESC, created_at ASC",
+                (e["entry_uid"],),
+            ).fetchall()
+        ]
+        verif_raw = cur.execute(
+            "SELECT reviewer, verified_at FROM verifications WHERE entry_uid = ? ORDER BY verified_at DESC LIMIT 1",
+            (e["entry_uid"],),
+        ).fetchone()
+        cetl = _format_cetl_value(
+            reading_rows,
+            dict(verif_raw) if verif_raw else None,
+            reader_name="",
+            default_model_effort="",
+        )
+        vals = [
+            snimek_str,
+            datum,
+            typ,
+            obec,
+            osoby_str,
+            ostatni_str,
+            jistota,
+            cetl,
+            _clean_portal_url(_clean_public_text(e.get("permalink")) or vol_url),
+        ]
+        line = "\t".join(re.sub(r"[\t\r\n]+", " ", v) for v in vals)
+        out.append(
+            {
+                "book_path": f"knihy/{idx_arch}/{_safe_fs_name(kniha_id)}/precteno.tsv",
+                "entry_uid": e["entry_uid"],
+                "cetl": cetl,
+                "line": line,
+            }
+        )
+    return out
+
+
 def validate_upstream_export(out_dir: str | Path, *, reference_year: int | None = None) -> dict[str, Any]:
     """Zkontroluje vyexportované balíčky proti pravidlům `ondrnovy/mapa-matrik` a `pe-pan/matriky-index`."""
     base = Path(out_dir)

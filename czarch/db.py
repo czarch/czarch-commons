@@ -65,7 +65,9 @@ CREATE TABLE IF NOT EXISTS landmarks (
     note TEXT DEFAULT '',
     source_project TEXT DEFAULT '',
     tier TEXT DEFAULT 'T0',
-    is_public_eligible INTEGER DEFAULT 1
+    is_public_eligible INTEGER DEFAULT 1,
+    data_license TEXT DEFAULT 'CC0-1.0',
+    attribution TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_landmarks_vol ON landmarks(volume_uid);
 
@@ -116,6 +118,8 @@ CREATE TABLE IF NOT EXISTS readings (
     is_public_eligible INTEGER DEFAULT 1,
     privacy_reason TEXT DEFAULT 'ok',
     matriky_index_eligible INTEGER DEFAULT 0,
+    data_license TEXT DEFAULT 'CC0-1.0',
+    attribution TEXT DEFAULT '',
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_readings_scan ON readings(scan_uid);
@@ -228,6 +232,12 @@ class CzarchDB:
             self.conn.execute("ALTER TABLE consensus_entries ADD COLUMN t2_reason TEXT DEFAULT ''")
         if "model_diversity" not in cols:
             self.conn.execute("ALTER TABLE consensus_entries ADD COLUMN model_diversity INTEGER DEFAULT 1")
+        for tbl in ("landmarks", "readings"):
+            tcols = {row["name"] for row in self.conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
+            if "data_license" not in tcols:
+                self.conn.execute(f"ALTER TABLE {tbl} ADD COLUMN data_license TEXT DEFAULT 'CC0-1.0'")
+            if "attribution" not in tcols:
+                self.conn.execute(f"ALTER TABLE {tbl} ADD COLUMN attribution TEXT DEFAULT ''")
 
     def close(self) -> None:
         self.conn.close()
@@ -547,10 +557,12 @@ class CzarchDB:
         note: str = "",
         source_project: str = "",
         is_public_eligible: int = 1,
+        data_license: str = "CC0-1.0",
+        attribution: str = "",
     ) -> str:
         """Uloží navigační bod `T0` do tabulky `landmarks`."""
         clean_place = normalize_settlement_name(place)
-        lid = stable_hash(
+        lid_parts = [
             volume_uid,
             str(scan_index),
             str(scan_end),
@@ -561,13 +573,16 @@ class CzarchDB:
             clean_place,
             house_number,
             letters,
-        )
+        ]
+        if source_project == "mapa-matrik":
+            lid_parts.append(source_project)
+        lid = stable_hash(*lid_parts)
         self.conn.execute(
             """INSERT OR REPLACE INTO landmarks (
                 landmark_id, volume_uid, scan_index, scan_end, landmark_type, record_type,
                 year_from, year_to, place, house_number, letters, page_label, note,
-                source_project, tier, is_public_eligible
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'T0', ?)""",
+                source_project, tier, is_public_eligible, data_license, attribution
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'T0', ?, ?, ?)""",
             (
                 lid,
                 volume_uid,
@@ -584,6 +599,8 @@ class CzarchDB:
                 note,
                 source_project,
                 is_public_eligible,
+                data_license or "CC0-1.0",
+                attribution or "",
             ),
         )
         self.conn.commit()
@@ -603,8 +620,8 @@ class CzarchDB:
                 structured_json, crop_box_json, row_boxes_json,
                 source_status, uncertainty_flags_json, q_score, tier,
                 local_preview_path, permalink, is_public_eligible, privacy_reason,
-                matriky_index_eligible, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                matriky_index_eligible, data_license, attribution, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 reading_id,
                 entry_uid,
@@ -638,6 +655,8 @@ class CzarchDB:
                 int(rec.get("is_public_eligible", 1)),
                 rec.get("privacy_reason", "ok"),
                 int(rec.get("matriky_index_eligible", 0)),
+                rec.get("data_license") or "CC0-1.0",
+                rec.get("attribution") or "",
                 rec.get("created_at") or _utcnow(),
             ),
         )

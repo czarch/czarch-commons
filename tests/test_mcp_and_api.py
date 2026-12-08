@@ -11,7 +11,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 
-from czarch.adapters import ingest_vzoha_project
+from czarch.adapters import ingest_matriky_index, ingest_vzoha_project
 from czarch.db import CzarchDB
 from czarch.korektovna.server import create_server
 from czarch.quality import recompute_consensus
@@ -215,6 +215,76 @@ class TestMcpAndKorektovnaApi(unittest.TestCase):
                 self.assertEqual(split_resp["status"], "ok")
                 disputes_after = json.loads(urllib.request.urlopen(f"{base}/api/disputes").read().decode("utf-8"))
                 self.assertEqual(disputes_after["count"], 0)
+            finally:
+                server.shutdown()
+                server.server_close()
+                app.db.close()
+
+    def test_korektovna_matriky_index_dispute_and_tsv_export(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            idx_dir = t / "idx" / "knihy" / "portafontium" / "kozlany-22"
+            idx_dir.mkdir(parents=True)
+            (idx_dir / "kniha.yaml").write_text(
+                'archiv: "portafontium"\nkniha: "kozlany-22"\nnazev: "Kožlany 22"\nfarnost: "Kožlany"\nurl: "https://www.portafontium.eu/register/soap-pn/kozlany-22"\n',
+                encoding="utf-8",
+            )
+            (idx_dir / "precteno.tsv").write_text(
+                "\n".join(
+                    [
+                        "snimek\tdatum\ttyp\tobec\tosoby\tostatni\tjistota\tcetl\todkaz",
+                        "74\t1918-01-17\tZ\tKožlany 303\tzemřelý: Josef Novák\t50 let\tvysoká\tJan Novák + claude-opus-5-5/high 2026-11-11\thttps://www.portafontium.eu/register/soap-pn/kozlany-22",
+                        "74\t1918-01-17\tZ\tKožlany 303\tzemřelý: Josef Kovář\t50 let\tstřední\tpe-pan + claude-sonnet-5-5/high 2026-11-12\thttps://www.portafontium.eu/register/soap-pn/kozlany-22",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            db_path = t / "idx_korektovna.db"
+            db = CzarchDB(db_path)
+            ingest_matriky_index(db, t / "idx", only_disputes=True, reference_year=2026)
+            recompute_consensus(db)
+            db.close()
+
+            server, app = create_server(db_path, host="127.0.0.1", port=0)
+            port = server.server_address[1]
+            th = threading.Thread(target=server.serve_forever, daemon=True)
+            th.start()
+            try:
+                base = f"http://127.0.0.1:{port}"
+                disp_idx = json.loads(urllib.request.urlopen(f"{base}/api/disputes?source=matriky-index").read().decode("utf-8"))
+                self.assertEqual(disp_idx["count"], 1)
+                item = disp_idx["items"][0]
+                self.assertEqual(item["data_license"], "CC-BY-4.0")
+                self.assertTrue(item["attributions"])
+
+                disp_local = json.loads(urllib.request.urlopen(f"{base}/api/disputes?source=local").read().decode("utf-8"))
+                self.assertEqual(disp_local["count"], 0)
+
+                ver_req = urllib.request.Request(
+                    f"{base}/api/verify",
+                    data=json.dumps(
+                        {
+                            "entry_uid": item["entry_uid"],
+                            "target_tier": "T3",
+                            "reviewer": "Karel Berka",
+                            "chosen_orig": "zemřelý: Josef Novák | 50 let",
+                            "note": "Ověřeno v Korektovně",
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                ver_resp = json.loads(urllib.request.urlopen(ver_req).read().decode("utf-8"))
+                self.assertEqual(ver_resp["entry"]["final_tier"], "T3")
+
+                tsv_out = urllib.request.urlopen(f"{base}/api/matriky-index-tsv").read().decode("utf-8")
+                self.assertIn("# knihy/portafontium/kozlany-22/precteno.tsv", tsv_out)
+                self.assertIn(", ověřil Karel Berka ", tsv_out)
+                data_lines = [ln for ln in tsv_out.splitlines() if ln and not ln.startswith("#") and not ln.startswith("snimek\t")]
+                self.assertEqual(len(data_lines), 1)
+                self.assertEqual(len(data_lines[0].split("\t")), 9)
             finally:
                 server.shutdown()
                 server.server_close()

@@ -1,5 +1,6 @@
 const state = {
   disputes: [],
+  disputeSource: "",
   queue: [],
   queueIdx: 0,
   volumes: [],
@@ -49,6 +50,10 @@ function privacyBadge(e) {
   }
   if (Number(e.is_public_eligible) === 0) {
     return `<span class="pill pill-priv">🔒 Neveřejné (${esc(e.privacy_reason || "lhůta")})</span>`;
+  }
+  if (e.data_license === "CC-BY-4.0") {
+    const attr = (e.attributions || []).join(" | ");
+    return `<span class="pill pill-pub" title="${esc(attr || "matriky-index, CC BY 4.0")}">🌐 CC BY 4.0 (matriky-index)</span>`;
   }
   return `<span class="pill pill-pub">🌐 Veřejné (CC0)</span>`;
 }
@@ -116,7 +121,8 @@ async function loadFilters() {
 }
 
 async function loadDisputes() {
-  const data = await api("/api/disputes");
+  const q = state.disputeSource ? `?source=${encodeURIComponent(state.disputeSource)}` : "";
+  const data = await api("/api/disputes" + q);
   state.disputes = data.items || [];
   const root = document.getElementById("disputes-list");
   if (!state.disputes.length) {
@@ -400,6 +406,13 @@ function setupFilters() {
   bind("f-rtype", "record_type");
   bind("f-volume", "volume_uid");
   bind("f-preview", "only_preview", true);
+  const dSrc = document.getElementById("d-source");
+  if (dSrc) {
+    dSrc.addEventListener("change", () => {
+      state.disputeSource = dSrc.value;
+      loadDisputes();
+    });
+  }
 }
 
 function setupSyncButton() {

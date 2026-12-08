@@ -11,6 +11,8 @@ from typing import Any
 from .adapters import (
     ingest_ceske_petrovice_project,
     ingest_dlouhomilov_project,
+    ingest_mapa_matrik,
+    ingest_matriky_index,
     ingest_sarson_project,
     ingest_vzoha_project,
 )
@@ -185,7 +187,13 @@ def sync_all_on_db(
     }
     purged: dict[str, Any] = {}
     for proj_name in sorted(existing_projects):
-        if proj_name in configured_names or proj_name.startswith("mcp-"):
+        if (
+            proj_name in configured_names
+            or proj_name.startswith("mcp-")
+            or proj_name == "mapa-matrik"
+            or proj_name.startswith("mapa-matrik:")
+            or proj_name.startswith("matriky-index")
+        ):
             continue
         purged[proj_name] = db.purge_project(proj_name)
 
@@ -209,6 +217,17 @@ def sync_all_on_db(
             ingested[name] = ingest_ceske_petrovice_project(db, path, project_name=name, reference_year=ref_year)
         elif adapter == "vzoha":
             ingested[name] = ingest_vzoha_project(db, path, project_name=name, reference_year=ref_year)
+        elif adapter in ("mapa_matrik", "mapa-matrik"):
+            ingested[name] = ingest_mapa_matrik(db, path, archives=p.get("archives"), limit_volumes=p.get("limit"))
+        elif adapter in ("matriky_index", "matriky-index"):
+            ingested[name] = ingest_matriky_index(
+                db,
+                path,
+                archives=p.get("archives"),
+                limit_books=p.get("limit"),
+                only_disputes=bool(p.get("only_disputes", False)),
+                reference_year=ref_year,
+            )
         else:
             raise ValueError(f"Neznámý adaptér pro projekt {name}: {adapter}")
 

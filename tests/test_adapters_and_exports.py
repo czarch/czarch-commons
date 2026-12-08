@@ -14,11 +14,14 @@ from PIL import Image, ImageDraw
 from czarch.adapters import (
     ingest_ceske_petrovice_project,
     ingest_dlouhomilov_project,
+    ingest_mapa_matrik,
+    ingest_matriky_index,
     ingest_sarson_project,
     ingest_vzoha_project,
 )
 from czarch.bbox import locate_crop_in_page
 from czarch.commons import export_to_commons, import_from_commons
+from czarch.contributions import export_archive_tree
 from czarch.db import CzarchDB
 from czarch.exporters import (
     export_alto_xml,
@@ -720,6 +723,90 @@ class TestAdaptersAndExports(unittest.TestCase):
                 self.assertNotIn("(318", tsv_txt)
                 self.assertNotIn("(155)", tsv_txt)
                 self.assertIn("Josef Gebauer (syn Jana)", tsv_txt)
+            finally:
+                db.close()
+
+    def test_upstream_read_only_ingest_and_license_isolation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            # 1) Syntetický klon mapa-matrik (CC0-1.0)
+            mapa_dir = t / "mapa_clone" / "data" / "soa-plzen"
+            mapa_dir.mkdir(parents=True)
+            (mapa_dir / "kozlany-22.json").write_text(
+                json.dumps(
+                    {
+                        "schema": 1,
+                        "archive": "soa-plzen",
+                        "portal": "portafontium",
+                        "portal_id": "kozlany-22",
+                        "url": "https://www.portafontium.eu/register/soap-pn/kozlany-22",
+                        "signature": "Kožlany 22",
+                        "parish": "Kožlany",
+                        "places": ["Kožlany"],
+                        "records": {"Z": "1890–1920"},
+                        "points": [
+                            {"scan": 40, "type": "Z", "year": 1914, "by": "ondrnovy"},
+                        ],
+                        "sources": [{"by": "ondrnovy", "date": "2026-11-10"}],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+            # 2) Syntetický klon matriky-index (CC-BY-4.0) s jednou knihou se 2 čtenáři (rozpor) a jednou s 1 čtenářem
+            idx_root = t / "index_clone" / "knihy" / "portafontium"
+            b1 = idx_root / "kozlany-22"
+            b1.mkdir(parents=True)
+            (b1 / "kniha.yaml").write_text(
+                'archiv: "portafontium"\nkniha: "kozlany-22"\nnazev: "Kožlany 22"\nfarnost: "Kožlany"\nroky: "1890–1920"\nurl: "https://www.portafontium.eu/register/soap-pn/kozlany-22"\n',
+                encoding="utf-8",
+            )
+            (b1 / "precteno.tsv").write_text(
+                "\n".join(
+                    [
+                        "snimek\tdatum\ttyp\tobec\tosoby\tostatni\tjistota\tcetl\todkaz",
+                        "74\t1918-01-17\tZ\tKožlany 303\tzemřelý: Josef Novák\t50 let\tvysoká\tJan Novák + claude-opus-5-5/high 2026-11-11\thttps://www.portafontium.eu/register/soap-pn/kozlany-22",
+                        "74\t1918-01-17\tZ\tKožlany 303\tzemřelý: Josef Kovář\t50 let\tstřední\tpe-pan + claude-sonnet-5-5/high 2026-11-12\thttps://www.portafontium.eu/register/soap-pn/kozlany-22",
+                        "75\t1919-02-01\tZ\tKožlany 10\tzemřelý: Marie Dvořáková\t60 let\tvysoká\tpe-pan 2026-11-12\thttps://www.portafontium.eu/register/soap-pn/kozlany-22",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            db = CzarchDB(t / "isolated.db")
+            try:
+                # Nejdřív pouze spory (`only_disputes=True`): ze 3 řádků se načtou jen 2 řádky ze sn. 74
+                res_disp = ingest_matriky_index(db, t / "index_clone", only_disputes=True, reference_year=2026)
+                self.assertEqual(res_disp["readings"], 2)
+                self.assertEqual(res_disp["license"], "CC-BY-4.0")
+
+                # Plný ingest obou upstreamů + lokální CC0 projekt
+                res_mapa = ingest_mapa_matrik(db, t / "mapa_clone")
+                self.assertEqual(res_mapa["landmarks"], 1)
+                res_full = ingest_matriky_index(db, t / "index_clone", only_disputes=False, reference_year=2026)
+                self.assertEqual(res_full["readings"], 3)
+                ingest_vzoha_project(db, FIXTURE_VZOHA, project_name="VzohaCC0", reference_year=2026)
+                cons = recompute_consensus(db)
+                self.assertGreaterEqual(cons["disputes"], 1)
+
+                # Licenční stráž: export do czarch-data a commons NESMÍ obsahovat CC-BY-4.0 ani mirror upstreamu
+                czdata_dir = t / "czarch_data"
+                commons_dir = t / "commons"
+                tree_res = export_archive_tree(db, czdata_dir, reference_year=2026)
+                comm_res = export_to_commons(db, commons_dir)
+                self.assertGreaterEqual(tree_res["readings"], 1)
+                self.assertGreaterEqual(comm_res["readings"], 1)
+
+                all_tree_txt = "\n".join(p.read_text(encoding="utf-8") for p in czdata_dir.rglob("*.jsonl"))
+                all_comm_txt = "\n".join(p.read_text(encoding="utf-8") for p in commons_dir.rglob("*.json*"))
+                for txt in (all_tree_txt, all_comm_txt):
+                    self.assertNotIn("CC-BY-4.0", txt)
+                    self.assertNotIn("kozlany-22", txt)
+                    self.assertNotIn("mapa-matrik", txt)
+                    self.assertNotIn("matriky-index", txt)
+                    self.assertIn("Holice", txt)
             finally:
                 db.close()
 
