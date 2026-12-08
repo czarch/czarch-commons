@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from .util import normalize_ascii
 
 _MD_LOCAL_LINK_RE = re.compile(r"\[([^\]]+)\]\(file:///[^)]*\)?")
-_RAW_LOCAL_PATH_RE = re.compile(r"(?:file:///[^\s)\"']+|[A-Za-z]:[\\/][^\s)\"']*)")
+_RAW_LOCAL_PATH_RE = re.compile(r"(?:file:///[^\s)\"']+|(?<![a-zA-Z])[A-Za-z]:[\\/](?![\\/])[^\s)\"']*)")
 
 
 def sanitize_public_text(text: str | None) -> str:

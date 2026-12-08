@@ -37,6 +37,11 @@ def _load_exportable_by_scan(
            JOIN volumes v ON c.volume_uid = v.volume_uid
            LEFT JOIN scans s ON c.scan_uid = s.scan_uid
            WHERE c.is_public_eligible = 1
+             AND NOT EXISTS (
+                 SELECT 1 FROM readings r
+                 WHERE r.entry_uid = c.entry_uid
+                   AND (COALESCE(r.data_license, 'CC0-1.0') != 'CC0-1.0' OR r.source_adapter = 'matriky_index')
+             )
            ORDER BY v.archive_code, c.volume_uid, COALESCE(c.scan_index, 999999), c.entry_uid"""
     ).fetchall()
 

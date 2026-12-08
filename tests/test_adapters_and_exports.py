@@ -29,6 +29,7 @@ from czarch.exporters import (
     export_htr_dataset,
     export_iiif_annotations,
     export_page_xml,
+    export_rocrate,
     export_upstream_sdileni,
     generate_userscript,
     validate_upstream_export,
@@ -807,6 +808,41 @@ class TestAdaptersAndExports(unittest.TestCase):
                     self.assertNotIn("mapa-matrik", txt)
                     self.assertNotIn("matriky-index", txt)
                     self.assertIn("Holice", txt)
+
+                # Licenční stráž v RO-Crate 1.1 a HTR Ground-Truth
+                rocrate_dir = t / "rocrate_out"
+                htr_dir = t / "htr_out"
+                export_rocrate(db, rocrate_dir, release_version="2026.12", make_zip=False)
+                export_htr_dataset(db, htr_dir, min_tier="T1", include_t2=True)
+                rc_txt = "\n".join(p.read_text(encoding="utf-8") for p in rocrate_dir.rglob("*") if p.is_file())
+                htr_txt = "\n".join(p.read_text(encoding="utf-8") for p in htr_dir.rglob("*") if p.is_file())
+                for txt in (rc_txt, htr_txt):
+                    self.assertNotIn("kozlany-22", txt)
+                    self.assertNotIn("CC-BY-4.0", txt)
+
+                # Ochrana proti smyčce v export_upstream_sdileni: neověřené upstream importy se nere-exportují
+                up_loop = t / "upstream_no_loop"
+                loop_res = export_upstream_sdileni(db, up_loop, reference_year=2026)
+                self.assertFalse((up_loop / "mapa-matrik" / "data" / "soa-plzen" / "kozlany-22.json").exists())
+                self.assertFalse((up_loop / "matriky-index" / "knihy" / "portafontium" / "kozlany-22").exists())
+                self.assertEqual(loop_res["index_books"], 2)  # pouze lokální VzohaCC0 (ARON + ZAO)
+
+                # Po lidském ověření (T3) v Korektovně se vyřešený záznam z kozlany-22 smí exportovat zpět do matriky-index
+                ce_koz = db.conn.execute(
+                    "SELECT entry_uid FROM consensus_entries WHERE volume_uid = ? AND scan_index = 74",
+                    ("czarch:soa-plzen:kozlany-22",),
+                ).fetchone()
+                db.save_verification(
+                    entry_uid=ce_koz["entry_uid"],
+                    target_tier="T3",
+                    reviewer="Karel Berka",
+                    chosen_orig="zemřelý: Josef Novák | 50 let",
+                )
+                recompute_consensus(db)
+                up_verified = t / "upstream_verified"
+                export_upstream_sdileni(db, up_verified, volume_filters=["kozlany-22"], reference_year=2026)
+                koz_tsv = (up_verified / "matriky-index" / "knihy" / "portafontium" / "kozlany-22" / "precteno.tsv").read_text(encoding="utf-8")
+                self.assertIn(", ověřil Karel Berka ", koz_tsv)
             finally:
                 db.close()
 

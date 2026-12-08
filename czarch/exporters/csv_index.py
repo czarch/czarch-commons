@@ -610,6 +610,17 @@ def export_upstream_sdileni(
             for e in cur.execute(
                 """SELECT * FROM consensus_entries
                    WHERE volume_uid = ? AND matriky_index_eligible = 1 AND scan_index IS NOT NULL
+                     AND (
+                         EXISTS (
+                             SELECT 1 FROM readings r
+                             WHERE r.entry_uid = consensus_entries.entry_uid
+                               AND r.source_adapter != 'matriky_index'
+                         )
+                         OR EXISTS (
+                             SELECT 1 FROM verifications v
+                             WHERE v.entry_uid = consensus_entries.entry_uid
+                         )
+                     )
                    ORDER BY scan_index, entry_uid""",
                 (vol["volume_uid"],),
             ).fetchall()
@@ -627,7 +638,9 @@ def export_upstream_sdileni(
                 for l in cur.execute(
                     """SELECT * FROM landmarks
                        WHERE volume_uid = ? AND is_public_eligible = 1
-                       AND scan_index IS NOT NULL AND landmark_type NOT IN ('negative_search', 'inspected_range')
+                         AND source_project != 'mapa-matrik'
+                         AND source_project NOT LIKE 'mapa-matrik:%'
+                         AND scan_index IS NOT NULL AND landmark_type NOT IN ('negative_search', 'inspected_range')
                        ORDER BY scan_index""",
                     (vol["volume_uid"],),
                 ).fetchall()
