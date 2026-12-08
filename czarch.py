@@ -27,6 +27,7 @@ from czarch.exporters import (
     export_upstream_sdileni,
     generate_userscript,
     validate_rocrate,
+    validate_upstream_export,
 )
 from czarch.korektovna import run_server
 from czarch.korektovna.server import compute_stats
@@ -122,7 +123,14 @@ def _build_parser() -> argparse.ArgumentParser:
     ea.add_argument("--min-tier", default="T1", choices=("T1", "T2", "T3", "T4"))
     ea.add_argument("--api-base", default="http://127.0.0.1:8765")
 
-    sub.add_parser("export-upstream", help="Export kompatibilních dat pro ondrnovy/mapa-matrik a pe-pan/matriky-index")
+    eu = sub.add_parser("export-upstream", help="Export kompatibilních dat pro ondrnovy/mapa-matrik a pe-pan/matriky-index")
+    eu.add_argument("--out", default=None, help="Volitelná výstupní složka (výchozí exports/upstream_sdileni)")
+    eu.add_argument("--volumes", nargs="*", default=None, help="Volitelný filtr svazků (podřetězec URI, signatury nebo URL)")
+    eu.add_argument("--by", default="czarch", help="Identifikátor přispěvatele pro mapa-matrik (`by`)")
+    eu.add_argument("--reader", default="", help="Jméno čtenáře do sloupce `cetl` v matriky-index")
+    eu.add_argument("--default-model", default="", help="Výchozí id/effort modelu pro neúplné záznamy modelu")
+    eu.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
+    eu.add_argument("--validate", action="store_true", help="Zkontroluje vyexportované soubory proti pravidlům upstream repozitářů")
 
     eh = sub.add_parser("export-htr", help="Export HTR Ground-Truth datasetu (Kraken + Transkribus)")
     eh.add_argument("--min-tier", default="T3", choices=("T1", "T2", "T3", "T4"))
@@ -372,9 +380,21 @@ def main() -> int:
             return 0
 
         if args.cmd == "export-upstream":
-            res = export_upstream_sdileni(db, exports_dir / "upstream_sdileni")
-            print(json.dumps({"upstream_sdileni": res}, ensure_ascii=False, indent=2))
-            return 0
+            up_out = Path(args.out) if args.out else (exports_dir / "upstream_sdileni")
+            res = export_upstream_sdileni(
+                db,
+                up_out,
+                volume_filters=args.volumes,
+                contributor_by=args.by,
+                reader_name=args.reader,
+                default_model_effort=args.default_model,
+                reference_year=args.reference_year,
+            )
+            payload: dict[str, object] = {"upstream_sdileni": res, "out": str(up_out)}
+            if args.validate:
+                payload["validation"] = validate_upstream_export(up_out, reference_year=args.reference_year)
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0 if (not args.validate or payload["validation"]["ok"]) else 1
 
         if args.cmd == "export-htr":
             res = export_htr_dataset(

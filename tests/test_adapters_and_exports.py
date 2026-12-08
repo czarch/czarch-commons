@@ -28,6 +28,7 @@ from czarch.exporters import (
     export_page_xml,
     export_upstream_sdileni,
     generate_userscript,
+    validate_upstream_export,
 )
 from czarch.quality import recompute_consensus
 
@@ -409,6 +410,316 @@ class TestAdaptersAndExports(unittest.TestCase):
                 all_commons_txt = "\n".join(p.read_text(encoding="utf-8") for p in commons_dir.rglob("*.json*"))
                 self.assertNotIn("Soukroma-Genealogie", all_commons_txt)
                 self.assertIn("rodokmen-demo", all_commons_txt)
+            finally:
+                db.close()
+
+    def test_upstream_sdileni_validation_and_compliance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            db = CzarchDB(t / "upstream.db")
+            try:
+                # 1) SOA Zámrsk (vca) matrika s `Doloženo zápisem ...` v landmarku a verifikací
+                v_vca = db.resolve_or_register_volume(
+                    archiv_text="SOA Zámrsk",
+                    svazek_text="Farní úřad České Petrovice, sign. 23-5 (1783-1844)",
+                    url="https://aron.vychodoceskearchivy.cz/apu/cb9cbdda-5e69-49d4-a2db-62e9b3987aae",
+                    signature="sign. 23-5",
+                    places=["České Petrovice"],
+                    records={"Z": "1783–1844"},
+                    scan_count=108,
+                )
+                db.upsert_landmark(
+                    volume_uid=v_vca,
+                    scan_index=30,
+                    landmark_type="year_start",
+                    record_type="Z",
+                    year_from=1806,
+                    place="České Petrovice",
+                    note="Doloženo zápisem tajny_klic_osoby",
+                )
+                # Bezobsažný inspected_range nesmí projít do mapy
+                db.upsert_landmark(
+                    volume_uid=v_vca,
+                    scan_index=1,
+                    landmark_type="inspected_range",
+                    note="",
+                )
+                s_vca = db.upsert_scan(volume_uid=v_vca, scan_index=30)
+                r_vca = db.upsert_reading(
+                    {
+                        "volume_uid": v_vca,
+                        "scan_uid": s_vca,
+                        "scan_index": 30,
+                        "source_project": "CeskePetrovice",
+                        "source_adapter": "ceske_petrovice",
+                        "source_record_key": "cp_z_1806",
+                        "model_id": "claude/rodokmen-skill",
+                        "record_type": "Z",
+                        "event_date_iso": "1806-06-22",
+                        "event_year": 1806,
+                        "settlement": "České Petrovice",
+                        "house_number": "137",
+                        "summary_text": "Veronika Wagnerová, 22. 6. 1806",
+                        "structured": {"persons": [{"name": "Veronika Wagnerová", "role": "zemřelý"}]},
+                        "matriky_index_eligible": 1,
+                    }
+                )
+
+                # 2) ZA Opava Vademecum sčítání 1921 (kind=census, years bez records) a Sčítání 1927 (blokováno lhůtou 100 let v 2026)
+                v_zao = db.resolve_or_register_volume(
+                    archiv_text="ZA Opava",
+                    svazek_text="Sčítání lidu 1921, Dlouhomilov",
+                    url="https://digi.archives.cz/da/permalink/d36c5f62-da62-11e2-ae1c-0019d13f29db",
+                    signature="Sčítání lidu 1921 Dlouhomilov",
+                    places=["Dlouhomilov"],
+                )
+                db.upsert_landmark(
+                    volume_uid=v_zao,
+                    scan_index=12,
+                    landmark_type="house_start",
+                    record_type="S",
+                    year_from=1921,
+                    place="Dlouhomilov",
+                    house_number="22",
+                )
+
+                # 3) MZA Brno matrika + SOA Plzeň matrika
+                v_mza = db.resolve_or_register_volume(
+                    archiv_text="MZA Brno",
+                    svazek_text="Matrika narozených 7008",
+                    url="https://www.mza.cz/actapublica/matrika/detail/7008",
+                    signature="Brno 7008",
+                    places=["Brno"],
+                    records={"N": "1880–1900"},
+                )
+                s_mza = db.upsert_scan(volume_uid=v_mza, scan_index=5)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_mza,
+                        "scan_uid": s_mza,
+                        "scan_index": 5,
+                        "source_project": "Rodokmen",
+                        "source_adapter": "sarson",
+                        "source_record_key": "mza_1890",
+                        "model_id": "claude-opus-4-6/high",
+                        "record_type": "N",
+                        "event_date_iso": "1890-03-10",
+                        "event_year": 1890,
+                        "settlement": "Brno",
+                        "summary_text": "Narození Jan Novák",
+                        "structured": {"persons": [{"name": "Jan Novák", "role": "dítě"}]},
+                        "matriky_index_eligible": 1,
+                    }
+                )
+
+                v_pf = db.resolve_or_register_volume(
+                    archiv_text="SOA Plzeň",
+                    svazek_text="Myslív 39, Matrika zemřelých",
+                    url="https://www.portafontium.eu/register/soap-pn/mysliv-39",
+                    signature="Myslív 39",
+                    places=["Štipoklasy"],
+                    records={"Z": "1800–1890"},
+                )
+                s_pf = db.upsert_scan(volume_uid=v_pf, scan_index=15)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_pf,
+                        "scan_uid": s_pf,
+                        "scan_index": 15,
+                        "source_project": "Rodokmen",
+                        "source_adapter": "sarson",
+                        "source_record_key": "pf_1809",
+                        "model_id": "claude/rodokmen-skill",
+                        "record_type": "Z",
+                        "event_date_iso": "1809-03-06",
+                        "event_year": 1809,
+                        "settlement": "Štipoklasy",
+                        "house_number": "32",
+                        "summary_text": "Dorota Tůmová",
+                        "structured": {"persons": [{"name": "Dorota Tůmová"}]},
+                        "matriky_index_eligible": 1,
+                    }
+                )
+
+                recompute_consensus(db)
+                e_vca = db.conn.execute("SELECT entry_uid FROM readings WHERE reading_id = ?", (r_vca,)).fetchone()["entry_uid"]
+                db.save_verification(
+                    entry_uid=e_vca,
+                    target_tier="T3",
+                    reviewer="Karel Berka",
+                    chosen_summary="Veronika Wagnerová, 22. 6. 1806",
+                )
+                recompute_consensus(db)
+
+                out_all = t / "upstream_all"
+                res = export_upstream_sdileni(
+                    db,
+                    out_all,
+                    contributor_by="KarelBerka",
+                    reader_name="Karel Berka",
+                    default_model_effort="claude-opus-4-6/high",
+                    reference_year=2026,
+                )
+                self.assertEqual(res["mapa_files"], 2)  # vca + za-opava (mza/pf nemají landmarky)
+                self.assertEqual(res["index_books"], 3)  # vca + mza + portafontium
+
+                val = validate_upstream_export(out_all, reference_year=2026)
+                self.assertTrue(val["ok"], val["errors"])
+
+                # Ověř konkrétní soubory a formát
+                vca_json = json.loads((out_all / "mapa-matrik" / "data" / "soa-zamrsk" / "cb9cbdda-5e69-49d4-a2db-62e9b3987aae.json").read_text(encoding="utf-8"))
+                self.assertEqual(vca_json["parish"], "České Petrovice")
+                self.assertEqual(vca_json["sources"][0]["by"], "KarelBerka")
+                self.assertEqual(len(vca_json["points"]), 1)
+                self.assertNotIn("note", vca_json["points"][0])
+
+                zao_json = json.loads((out_all / "mapa-matrik" / "data" / "za-opava" / "d36c5f62-da62-11e2-ae1c-0019d13f29db.json").read_text(encoding="utf-8"))
+                self.assertEqual(zao_json["kind"], "census")
+                self.assertEqual(zao_json["years"], "1921")
+                self.assertNotIn("records", zao_json)
+                self.assertNotIn("type", zao_json["points"][0])
+
+                vca_tsv = (out_all / "matriky-index" / "knihy" / "vca" / "cb9cbdda" / "precteno.tsv").read_text(encoding="utf-8")
+                self.assertIn("Karel Berka + claude-opus-4-6/high", vca_tsv)
+                self.assertIn(", ověřil Karel Berka ", vca_tsv)
+                self.assertIn("https://aron.vychodoceskearchivy.cz/apu/cb9cbdda-5e69-49d4-a2db-62e9b3987aae", vca_tsv)
+                self.assertNotIn("claude/rodokmen-skill", vca_tsv)
+                self.assertTrue((out_all / "matriky-index" / "knihy" / "mza" / "7008" / "precteno.tsv").exists())
+
+                # Ověř volume_filters
+                out_filtered = t / "upstream_filtered"
+                f_res = export_upstream_sdileni(db, out_filtered, volume_filters=["mysliv-39"], reference_year=2026)
+                self.assertEqual(f_res["index_books"], 1)
+                self.assertEqual(f_res["mapa_files"], 0)
+            finally:
+                db.close()
+
+    def test_upstream_export_deep_cleaning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            db = CzarchDB(t / "clean.db")
+            try:
+                v_zao = db.resolve_or_register_volume(
+                    archiv_text="ZA Opava",
+                    svazek_text="N Březová, Lesní Albrechtice 1865–1903, inv. č. 642, sign. Hr II 12",
+                    url="https://digi.archives.cz/da/permalink/be84625c-f13c-102f-8255-0050568c0263?actualDetailTab=attachmentsImg",
+                    signature="N Březová, Lesní Albrechtice 1865–1903, inv. č. 642, sign. Hr II 12",
+                    places=["1874 sn. 391", "II/44).", "Na"],
+                    records={"N": "11.1865-1903"},
+                )
+                # Holý bod na (384, 1869) + bohatší bod na (384, 1869) s house_number (ten se u matriky nesmí vypsat)
+                db.upsert_landmark(
+                    volume_uid=v_zao,
+                    scan_index=384,
+                    landmark_type="year_start",
+                    year_from=1869,
+                    note="1869 = sn. 384",
+                )
+                db.upsert_landmark(
+                    volume_uid=v_zao,
+                    scan_index=384,
+                    landmark_type="year_start",
+                    record_type="N",
+                    year_from=1869,
+                    place="Lesní Albrechtice",
+                    house_number="18",
+                    page_label="fol. 14",
+                    note="Doloženo zápisem klic",
+                )
+                # Bod s předložkovým neplatným `place` a `inspected_range`
+                db.upsert_landmark(
+                    volume_uid=v_zao,
+                    scan_index=167,
+                    landmark_type="section_start",
+                    place="Na",
+                    year_from=1868,
+                    note="Na sn. 167",
+                )
+                db.upsert_landmark(
+                    volume_uid=v_zao,
+                    scan_index=5,
+                    landmark_type="inspected_range",
+                    place="Březová",
+                    note="Prohlédnuto sn. 5",
+                )
+
+                s1 = db.upsert_scan(volume_uid=v_zao, scan_index=384)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_zao,
+                        "scan_uid": s1,
+                        "scan_index": 384,
+                        "source_project": "DejinyDomu",
+                        "source_adapter": "vzoha",
+                        "source_record_key": "zao_orig_pref",
+                        "record_type": "N",
+                        "event_date_iso": "1869-03-21",
+                        "event_year": 1869,
+                        "settlement": "Lesní Albrechtice",
+                        "house_number": "18",
+                        "orig_text": "1869 März 21. geboren; Maria Anna\nVater: Vinzenz Wicha",
+                        "summary_text": "Výkladová poznámka z rodokmenu: bratr předchozího (318)",
+                        "structured": {
+                            "persons": [
+                                {"name": "Maria Anna"},
+                                {"name": "Lesních Albrechticích"},
+                                {"name": "Hitziges Fieber"},
+                            ]
+                        },
+                        "matriky_index_eligible": 1,
+                    }
+                )
+                s2 = db.upsert_scan(volume_uid=v_zao, scan_index=389)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_zao,
+                        "scan_uid": s2,
+                        "scan_index": 389,
+                        "source_project": "DejinyDomu",
+                        "source_adapter": "vzoha",
+                        "source_record_key": "zao_fallback_ids",
+                        "record_type": "N",
+                        "event_date_iso": "1873-03-10",
+                        "event_year": 1873,
+                        "settlement": "Lesní Albrechtice",
+                        "house_number": "16",
+                        "orig_text": "",
+                        "summary_text": "Josef Gebauer (318, syn Jana (155))",
+                        "structured": {"persons": [{"name": "Josef Gebauer", "role": "Otec"}]},
+                        "matriky_index_eligible": 1,
+                    }
+                )
+                recompute_consensus(db)
+
+                out = t / "clean_out"
+                res = export_upstream_sdileni(db, out, contributor_by="KarelBerka", reader_name="Karel Berka", reference_year=2026)
+                self.assertEqual(res["mapa_files"], 1)
+                self.assertEqual(res["index_books"], 1)
+                val = validate_upstream_export(out, reference_year=2026)
+                self.assertTrue(val["ok"], val["errors"])
+
+                mapa_json = json.loads((out / "mapa-matrik" / "data" / "za-opava" / "be84625c-f13c-102f-8255-0050568c0263.json").read_text(encoding="utf-8"))
+                self.assertEqual(mapa_json["url"], "https://digi.archives.cz/da/permalink/be84625c-f13c-102f-8255-0050568c0263")
+                self.assertEqual(mapa_json["places"], ["Březová", "Lesní Albrechtice"])
+                self.assertEqual(mapa_json["records"], {"N": "1865–1903"})
+                # inspected_range (scan 5) i holý bod na scan 384 jsou vyřazeny; bod na scan 167 má odstraněné neplatné `place: Na` a redundantní `note`
+                self.assertEqual(len(mapa_json["points"]), 2)
+                p384 = next(p for p in mapa_json["points"] if p["scan"] == 384)
+                self.assertEqual(p384["place"], "Lesní Albrechtice")
+                self.assertNotIn("house", p384)
+                self.assertNotIn("note", p384)
+                p167 = next(p for p in mapa_json["points"] if p["scan"] == 167)
+                self.assertNotIn("place", p167)
+                self.assertNotIn("note", p167)
+
+                tsv_txt = (out / "matriky-index" / "knihy" / "zaopava" / "be84625c" / "precteno.tsv").read_text(encoding="utf-8")
+                self.assertIn("1869 März 21. geboren; Maria Anna; Vater: Vinzenz Wicha", tsv_txt)
+                self.assertNotIn("bratr předchozího", tsv_txt)
+                self.assertNotIn("Lesních Albrechticích", tsv_txt)
+                self.assertNotIn("Hitziges Fieber", tsv_txt)
+                self.assertNotIn("(318", tsv_txt)
+                self.assertNotIn("(155)", tsv_txt)
+                self.assertIn("Josef Gebauer (syn Jana)", tsv_txt)
             finally:
                 db.close()
 
