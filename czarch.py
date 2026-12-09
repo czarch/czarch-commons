@@ -10,6 +10,8 @@ from pathlib import Path
 from czarch.adapters import (
     ingest_ceske_petrovice_project,
     ingest_dlouhomilov_project,
+    ingest_mapa_matrik,
+    ingest_matriky_index,
     ingest_sarson_project,
     ingest_vzoha_project,
 )
@@ -28,6 +30,7 @@ from czarch.exporters import (
     export_upstream_sdileni,
     generate_userscript,
     validate_rocrate,
+    validate_upstream_export,
 )
 from czarch.korektovna import run_server
 from czarch.korektovna.server import compute_stats
@@ -135,7 +138,22 @@ def _build_parser() -> argparse.ArgumentParser:
     ea.add_argument("--min-tier", default="T1", choices=("T1", "T2", "T3", "T4"))
     ea.add_argument("--api-base", default="http://127.0.0.1:8765")
 
-    sub.add_parser("export-upstream", help="Export kompatibilních dat pro ondrnovy/mapa-matrik a pe-pan/matriky-index")
+    eu = sub.add_parser("export-upstream", help="Export kompatibilních dat pro ondrnovy/mapa-matrik a pe-pan/matriky-index")
+    eu.add_argument("--out", default=None, help="Volitelná výstupní složka (výchozí exports/upstream_sdileni)")
+    eu.add_argument("--volumes", nargs="*", default=None, help="Volitelný filtr svazků (podřetězec URI, signatury nebo URL)")
+    eu.add_argument("--by", default="czarch", help="Identifikátor přispěvatele pro mapa-matrik (`by`)")
+    eu.add_argument("--reader", default="", help="Jméno čtenáře do sloupce `cetl` v matriky-index")
+    eu.add_argument("--default-model", default="", help="Výchozí id/effort modelu pro neúplné záznamy modelu")
+    eu.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
+    eu.add_argument("--validate", action="store_true", help="Zkontroluje vyexportované soubory proti pravidlům upstream repozitářů")
+
+    iu = sub.add_parser("import-upstream", help="Read-only načtení lokálních klonů ondrnovy/mapa-matrik (CC0) a pe-pan/matriky-index (CC BY 4.0) do lokální cache")
+    iu.add_argument("--mapa-matrik", default="", help="Cesta k lokálnímu klonu ondrnovy/mapa-matrik")
+    iu.add_argument("--matriky-index", default="", help="Cesta k lokálnímu klonu pe-pan/matriky-index")
+    iu.add_argument("--archives", nargs="*", default=None, help="Volitelný filtr archivů")
+    iu.add_argument("--only-disputes", action="store_true", help="Z matriky-index načte jen zápisy s >= 2 nezávislými čtenáři pro Korektovnu")
+    iu.add_argument("--limit", type=int, default=None, help="Volitelný limit svazků / knih")
+    iu.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
     eh = sub.add_parser("export-htr", help="Export HTR Ground-Truth datasetu (Kraken + Transkribus)")
     eh.add_argument("--min-tier", default="T3", choices=("T1", "T2", "T3", "T4"))
@@ -412,8 +430,45 @@ def main() -> int:
             return 0
 
         if args.cmd == "export-upstream":
-            res = export_upstream_sdileni(db, exports_dir / "upstream_sdileni")
-            print(json.dumps({"upstream_sdileni": res}, ensure_ascii=False, indent=2))
+            up_out = Path(args.out) if args.out else (exports_dir / "upstream_sdileni")
+            res = export_upstream_sdileni(
+                db,
+                up_out,
+                volume_filters=args.volumes,
+                contributor_by=args.by,
+                reader_name=args.reader,
+                default_model_effort=args.default_model,
+                reference_year=args.reference_year,
+            )
+            payload: dict[str, object] = {"upstream_sdileni": res, "out": str(up_out)}
+            if args.validate:
+                payload["validation"] = validate_upstream_export(up_out, reference_year=args.reference_year)
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0 if (not args.validate or payload["validation"]["ok"]) else 1
+
+        if args.cmd == "import-upstream":
+            if not (args.mapa_matrik or args.matriky_index):
+                print(json.dumps({"error": "Zadejte alespoň --mapa-matrik nebo --matriky-index"}, ensure_ascii=False))
+                return 2
+            imp_out: dict[str, object] = {}
+            if args.mapa_matrik:
+                imp_out["mapa_matrik"] = ingest_mapa_matrik(
+                    db,
+                    args.mapa_matrik,
+                    archives=args.archives,
+                    limit_volumes=args.limit,
+                )
+            if args.matriky_index:
+                imp_out["matriky_index"] = ingest_matriky_index(
+                    db,
+                    args.matriky_index,
+                    archives=args.archives,
+                    limit_books=args.limit,
+                    only_disputes=args.only_disputes,
+                    reference_year=args.reference_year,
+                )
+            imp_out["consensus"] = recompute_consensus(db)
+            print(json.dumps(imp_out, ensure_ascii=False, indent=2))
             return 0
 
         if args.cmd == "export-htr":

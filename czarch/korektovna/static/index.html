@@ -25,6 +25,7 @@
       <button id="btn-sync-all" class="btn btn-primary btn-sm" title="Přenačte všechny projekty z data_local/projects.json a přegeneruje exporty">🔄 Aktualizovat projekty</button>
       <a class="btn btn-sm link-btn" href="/api/corrections-report?format=markdown&download=1" title="Stáhnout přehled oprav pro zdrojové projekty">📋 Export oprav (.md)</a>
       <a class="btn btn-sm link-btn" href="/api/corrections-report?format=json&download=1" title="Stáhnout opravy ve strojovém formátu JSON">JSON</a>
+      <a class="btn btn-sm link-btn" href="/api/matriky-index-tsv?download=1" title="Exportovat ověřené řádky ve formátu precteno.tsv pro matriky-index">📤 Export matriky-index (.tsv)</a>
     </div>
   </header>
 
@@ -47,6 +48,15 @@
       <div class="section-head">
         <h2>Sporná čtení mezi nezávislými agenty</h2>
         <p class="muted">Zápisy, kde se liší data narození, jména nebo místa mezi projekty. Vyber správnou variantu, ručně ji uprav nebo rozdělením odděl dva odlišné zápisy na jednom snímku.</p>
+      </div>
+      <div class="filter-bar card" style="margin-bottom:12px;">
+        <label>Zdroj sporu
+          <select id="d-source">
+            <option value="">Všechny spory</option>
+            <option value="matriky-index">Jen matriky-index (CC BY 4.0)</option>
+            <option value="local">Jen lokální projekty</option>
+          </select>
+        </label>
       </div>
       <div id="disputes-list" class="stack"></div>
     </section>

@@ -36,6 +36,20 @@
       "adapter": "vzoha",
       "path": "C:/cesta/k/projektu/DejinyDomu",
       "enabled": false
+    },
+    {
+      "name": "Mapa-Matrik-Upstream",
+      "adapter": "mapa_matrik",
+      "path": "C:/cesta/k/klonu/mapa-matrik",
+      "archives": ["za-opava", "soa-zamrsk"],
+      "enabled": false
+    },
+    {
+      "name": "Matriky-Index-Rozpory",
+      "adapter": "matriky_index",
+      "path": "C:/cesta/k/klonu/matriky-index",
+      "only_disputes": true,
+      "enabled": false
     }
   ]
 }

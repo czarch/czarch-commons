@@ -66,6 +66,9 @@ Pokud dvě nezávislá čtení téhož zápisu uvádějí rozdílné přesné da
    * Úmrtí (`Z`): **30 let** pro archivní/ALTO exporty (přísnějších **75 let** pro `matriky-index`)
    * Sčítání lidu (`S`): ročník **<= 1921**
    * Živé matriky bez online archivního URL, soukromé zdroje (`fam`, `mh`, `soukrome: true`) a ručně uzamknuté záznamy (`privacy_overrides`) zůstávají **výhradně lokálně** v gitignorované SQLite databázi.
+3. **Licenční oddělení upstream zdrojů (`CC0-1.0` vs. `CC-BY-4.0`):**
+   * Navigační body převzaté read-only z `ondrnovy/mapa-matrik` (`CC0-1.0`) a čtení z `pe-pan/matriky-index` (`CC-BY-4.0`) slouží lokální MCP cache a Korektovně rozporů (`import-upstream`) se zachováním polí `data_license` a `attribution`.
+   * Licenční stráž v exportérech (`czarch-data`, `commons/`, `czarch-public.db.gz`, `RO-Crate 1.1`, `HTR Ground-Truth`) zajišťuje, že `CC-BY-4.0` záznamy ani zrcadlená upstream data nikdy neopustí lokální databázi pod `CC0-1.0` a nevytvářejí zpětnou smyčku při `export-upstream`.
 
 ### Hybridní režim MCP pro AI agenty
 Ve výchozí konfiguraci zpřístupňuje MCP server agentům čtení (`lookup_volume`, `lookup_scan`, `search_archive_memory`, `get_scribe_profile`) a zápis navigační kostry (`submit_landmark`). Nové přepisy se ukládají do zdrojových projektů a hromadně synchronizují příkazem `czarch.py sync-all`, čímž se předchází kolizím a falešným shodám téhož projektu.
@@ -75,6 +78,6 @@ Ve výchozí konfiguraci zpřístupňuje MCP server agentům čtení (`lookup_vo
 ## 5. Formáty návratu dat archivům
 
 1. **ALTO-XML v4.2 & PAGE-XML 2019-07-15:** každý `<String>` nese atribut jistoty `WC` a každý `<TextEquiv>` atribut `conf` odpovídající `Q-Score`. Lze přímo importovat do fulltextových indexů systémů **ARON**, **Vademecum** a **ProArc**.
-2. **CSV rejstříky & Upstream balíčky:** generuje soubory připravené pro PR do `ondrnovy/mapa-matrik` a `pe-pan/matriky-index` i čisté CSV rejstříky pro SOA Třeboň / `matriky.online`.
+2. **CSV rejstříky & Upstream balíčky:** generuje validované soubory připravené pro PR do `ondrnovy/mapa-matrik` a `pe-pan/matriky-index` (`export-upstream --validate`), export ověřených řádků z Korektovny (`/api/matriky-index-tsv` s zápisem `, ověřil <jméno> <datum>`) i čisté CSV rejstříky pro SOA Třeboň / `matriky.online`.
 3. **IIIF Presentation v3 `AnnotationPage` JSON-LD + Userscript:** okamžitý překryv nad existujícími weby archivů bez čekání na zásah na straně archivu.
 4. **HTR Ground-Truth (Kraken / Transkribus):** `manifest.jsonl` + `.gt.txt` + `PAGE-XML` pro trénování modelů čtení novověkého kurentu, latiny a češtiny.

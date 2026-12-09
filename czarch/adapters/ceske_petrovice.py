@@ -183,6 +183,7 @@ def ingest_ceske_petrovice_project(
     *,
     project_name: str | None = None,
     reference_year: int | None = None,
+    default_model: str = "",
 ) -> dict[str, int]:
     """Načte data z projektu `Ceske_Petrovice` (ARON SOA Hradec Králové) striktně read-only."""
     root = Path(project_root)
@@ -421,7 +422,7 @@ def ingest_ceske_petrovice_project(
                 "source_project": proj,
                 "source_adapter": "ceske_petrovice",
                 "source_record_key": rec_key,
-                "model_id": "",
+                "model_id": default_model.strip(),
                 "read_method": read_method,
                 "record_type": record_type,
                 "event_date_raw": date_raw,

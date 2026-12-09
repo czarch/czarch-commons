@@ -354,6 +354,7 @@ def _collect_volume_records(
     contributor_slug: str | None,
     anonymize_sources: bool,
     schema_version: int,
+    exclude_upstream_mirrors: bool = True,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], int, dict[str, Any]]:
     cur = db.conn.cursor()
     vuid = vol["volume_uid"]
@@ -370,9 +371,17 @@ def _collect_volume_records(
     landmark_types: list[str] = []
     landmark_places: list[str] = []
     for r in cur.execute(
-        "SELECT * FROM landmarks WHERE volume_uid = ? AND is_public_eligible = 1 ORDER BY COALESCE(scan_index, 999999), landmark_id",
+        """SELECT * FROM landmarks
+           WHERE volume_uid = ? AND is_public_eligible = 1
+             AND COALESCE(data_license, 'CC0-1.0') = 'CC0-1.0'
+           ORDER BY COALESCE(scan_index, 999999), landmark_id""",
         (vuid,),
     ).fetchall():
+        if exclude_upstream_mirrors and (
+            (r["source_project"] or "") == "mapa-matrik"
+            or str(r["source_project"] or "").startswith("mapa-matrik:")
+        ):
+            continue
         if not _matches_project_filter(r["source_project"] or "", source_projects, alias_map):
             continue
         if r["record_type"]:
@@ -410,9 +419,12 @@ def _collect_volume_records(
     for r in cur.execute(
         """SELECT * FROM readings
            WHERE volume_uid = ? AND is_public_eligible = 1
+             AND COALESCE(data_license, 'CC0-1.0') = 'CC0-1.0'
            ORDER BY COALESCE(scan_index, 999999), entry_uid, reading_id""",
         (vuid,),
     ).fetchall():
+        if exclude_upstream_mirrors and (r["source_adapter"] or "") in ("mapa_matrik", "matriky_index"):
+            continue
         if r["entry_uid"] in locked_entries:
             skipped_privacy += 1
             continue

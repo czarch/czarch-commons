@@ -134,7 +134,14 @@ def _build_filtered_db(
             )
 
         lm_count = 0
-        for lm in cur.execute("SELECT * FROM landmarks WHERE volume_uid = ? AND is_public_eligible = 1", (vuid,)).fetchall():
+        for lm in cur.execute(
+            """SELECT * FROM landmarks
+               WHERE volume_uid = ? AND is_public_eligible = 1
+                 AND COALESCE(data_license, 'CC0-1.0') = 'CC0-1.0'
+                 AND source_project != 'mapa-matrik'
+                 AND source_project NOT LIKE 'mapa-matrik:%'""",
+            (vuid,),
+        ).fetchall():
             contrib = _public_contributor(lm["source_project"] or "czarch", alias_map)
             contributors.add(contrib)
             filtered.upsert_landmark(
@@ -156,7 +163,13 @@ def _build_filtered_db(
             lm_count += 1
 
         r_count = 0
-        for r in cur.execute("SELECT * FROM readings WHERE volume_uid = ? AND is_public_eligible = 1", (vuid,)).fetchall():
+        for r in cur.execute(
+            """SELECT * FROM readings
+               WHERE volume_uid = ? AND is_public_eligible = 1
+                 AND COALESCE(data_license, 'CC0-1.0') = 'CC0-1.0'
+                 AND source_adapter NOT IN ('mapa_matrik', 'matriky_index')""",
+            (vuid,),
+        ).fetchall():
             if r["entry_uid"] in locked_entries:
                 continue
             priv = evaluate_public_eligibility(
@@ -212,10 +225,22 @@ def _build_filtered_db(
             )
             r_count += 1
 
+        if lm_count == 0 and r_count == 0:
+            filtered.conn.execute("DELETE FROM scans WHERE volume_uid = ?", (vuid,))
+            filtered.conn.execute("DELETE FROM volume_aliases WHERE volume_uid = ?", (vuid,))
+            filtered.conn.execute("DELETE FROM volumes WHERE volume_uid = ?", (vuid,))
+            continue
+
         for vf in cur.execute(
             """SELECT v.* FROM verifications v
                JOIN consensus_entries c ON v.entry_uid = c.entry_uid
-               WHERE v.volume_uid = ? AND c.is_public_eligible = 1""",
+               WHERE v.volume_uid = ? AND c.is_public_eligible = 1
+                 AND EXISTS (
+                     SELECT 1 FROM readings r
+                     WHERE r.entry_uid = v.entry_uid
+                       AND COALESCE(r.data_license, 'CC0-1.0') = 'CC0-1.0'
+                       AND r.source_adapter NOT IN ('mapa_matrik', 'matriky_index')
+                 )""",
             (vuid,),
         ).fetchall():
             if vf["entry_uid"] in locked_entries:

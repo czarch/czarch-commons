@@ -53,6 +53,11 @@ def export_htr_dataset(
                FROM consensus_entries c
                JOIN volumes v ON c.volume_uid = v.volume_uid
                WHERE c.is_public_eligible = 1 AND c.has_dispute = 0 AND length(trim(c.merged_orig)) > 0
+                 AND NOT EXISTS (
+                     SELECT 1 FROM readings r
+                     WHERE r.entry_uid = c.entry_uid
+                       AND (COALESCE(r.data_license, 'CC0-1.0') != 'CC0-1.0' OR r.source_adapter = 'matriky_index')
+                 )
                ORDER BY c.final_tier DESC, c.final_q_score DESC, c.entry_uid"""
         ).fetchall()
         if TIER_ORDER.get(r["final_tier"], 1) >= min_rank and (r["archive_code"] or "local") not in excl

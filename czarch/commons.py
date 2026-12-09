@@ -83,7 +83,12 @@ def export_to_commons(
                 "tier": "T0",
             }
             for r in cur.execute(
-                "SELECT * FROM landmarks WHERE volume_uid = ? AND is_public_eligible = 1 ORDER BY COALESCE(scan_index, 999999), landmark_id",
+                """SELECT * FROM landmarks
+                   WHERE volume_uid = ? AND is_public_eligible = 1
+                     AND COALESCE(data_license, 'CC0-1.0') = 'CC0-1.0'
+                     AND source_project != 'mapa-matrik'
+                     AND source_project NOT LIKE 'mapa-matrik:%'
+                   ORDER BY COALESCE(scan_index, 999999), landmark_id""",
                 (vuid,),
             ).fetchall()
         ]
@@ -101,6 +106,25 @@ def export_to_commons(
                 (vuid,),
             ).fetchall()
         }
+
+        # Čtení tohoto svazku (strictly is_public_eligible = 1, BEZ privacy_overrides a BEZ local_preview_path!)
+        r_rows = [
+            dict(r)
+            for r in cur.execute(
+                """SELECT * FROM readings
+                   WHERE volume_uid = ? AND is_public_eligible = 1
+                     AND COALESCE(data_license, 'CC0-1.0') = 'CC0-1.0'
+                     AND source_adapter NOT IN ('mapa_matrik', 'matriky_index')
+                     AND NOT EXISTS (
+                         SELECT 1 FROM privacy_overrides po
+                         WHERE po.entry_uid = readings.entry_uid AND po.force_private = 1
+                     )
+                   ORDER BY COALESCE(scan_index, 999999), entry_uid, reading_id""",
+                (vuid,),
+            ).fetchall()
+        ]
+        if not (landmarks or r_rows):
+            continue
 
         vol_payload = {
             "schema": 1,
@@ -136,20 +160,6 @@ def export_to_commons(
         exported_vols += 1
         exported_landmarks += len(landmarks)
 
-        # Čtení tohoto svazku (strictly is_public_eligible = 1, BEZ privacy_overrides a BEZ local_preview_path!)
-        r_rows = [
-            dict(r)
-            for r in cur.execute(
-                """SELECT * FROM readings
-                   WHERE volume_uid = ? AND is_public_eligible = 1
-                     AND NOT EXISTS (
-                         SELECT 1 FROM privacy_overrides po
-                         WHERE po.entry_uid = readings.entry_uid AND po.force_private = 1
-                     )
-                   ORDER BY COALESCE(scan_index, 999999), entry_uid, reading_id""",
-                (vuid,),
-            ).fetchall()
-        ]
         if r_rows:
             lines: list[str] = []
             for r in r_rows:

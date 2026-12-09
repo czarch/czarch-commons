@@ -49,22 +49,47 @@ def extract_columns_from_orig(orig_text: str) -> list[str]:
     return unique_preserve(cols)
 
 
-def extract_house_numbers(*texts: str) -> list[str]:
-    """Vytáhne všechna čísla popisná zmíněná v textu (např. čp. 29, Dlouhomilov č. 22, [Číslo domu] 29)."""
+_MARGINAL_SECTION_RE = re.compile(
+    r"^\s*\[(?:Přípisy?|Okraj|Farní lístek[^\]]*)\]",
+    re.I,
+)
+
+
+def _extract_houses_from_chunk(s: str) -> list[str]:
     found: list[str] = []
+    for pat in (
+        r"(?:čp\.?|cp\.?|č\.\s*p\.?|č\.\s*d\.?|čís\.?\s*domu?|číslo\s+domu|číslo\s+domovní|haus[-\s]*nro?\.?)\s*(\d+[a-z]?)",
+        r"\[(?:Číslo domu|Haus[-\s]*Nro?\.?)\]\s*(?:[^\d\n]{0,30}?)(\d+[a-z]?)\b",
+        r"(?:Dlouhomilov|Medelské|Benkov|Leština|Kolšov|Bludov|Spálov|Bukov|Bratrušov|Neurazy|Srby)\s+(?:čp\.?|č\.?)\s*(\d+[a-z]?)",
+        r"\bcp(\d+[a-z]?)\b",
+    ):
+        for m in re.finditer(pat, s, re.I):
+            found.append(m.group(1).lower())
+    return found
+
+
+def extract_house_numbers(*texts: str) -> list[str]:
+    """Vytáhne všechna čísla popisná (hlavní text před přípisy a okrajem, např. čp. 29, číslo domovní 13)."""
+    primary: list[str] = []
+    marginal: list[str] = []
     for raw in texts:
         if not raw:
             continue
-        s = str(raw)
-        for pat in (
-            r"(?:čp\.?|cp\.?|č\.\s*p\.?|čís\.?\s*domu?|číslo\s+domu|haus\s*nro\.?)\s*(\d+[a-z]?)",
-            r"\[(?:Číslo domu|Haus Nro\.?)\]\s*(?:[^\d\n]{0,30}?)(\d+[a-z]?)\b",
-            r"(?:Dlouhomilov|Medelské|Benkov|Leština|Kolšov|Bludov|Spálov|Bukov|Bratrušov|Neurazy|Srby)\s+(?:čp\.?|č\.?)\s*(\d+[a-z]?)",
-            r"\bcp(\d+[a-z]?)\b",
-        ):
-            for m in re.finditer(pat, s, re.I):
-                found.append(m.group(1).lower())
-    return unique_preserve(found)
+        p_lines: list[str] = []
+        m_lines: list[str] = []
+        for line in str(raw).splitlines():
+            if _MARGINAL_SECTION_RE.match(line):
+                m_lines.append(line)
+            elif "Přípisy:" in line:
+                before, _, after = line.partition("Přípisy:")
+                p_lines.append(before)
+                m_lines.append(after)
+            else:
+                p_lines.append(line)
+        primary.extend(_extract_houses_from_chunk("\n".join(p_lines)))
+        if m_lines:
+            marginal.extend(_extract_houses_from_chunk("\n".join(m_lines)))
+    return unique_preserve([*primary, *marginal])
 
 
 def extract_settlement_from_texts(*texts: str) -> str:

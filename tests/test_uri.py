@@ -5,7 +5,12 @@ from __future__ import annotations
 import unittest
 
 from czarch.db import CzarchDB
-from czarch.uri import extract_signature_aliases, parse_portal_url
+from czarch.uri import (
+    SDILENI_INDEX_ARCHIVE,
+    SDILENI_MAPA_ARCHIVE,
+    extract_signature_aliases,
+    parse_portal_url,
+)
 
 
 class TestUriAndAliases(unittest.TestCase):
@@ -37,9 +42,11 @@ class TestUriAndAliases(unittest.TestCase):
             ("https://digi.ceskearchivy.cz/123456/65", "czarch:soa-trebon:123456", 65),
             ("https://digi.soalitomerice.cz/da/permalink?xid=11223344-5566-7788-99aa-bbccddeeff00", "czarch:soa-litomerice:11223344-5566-7788-99aa-bbccddeeff00", None),
             ("https://www.mza.cz/actapublica/matrika/detail/7008", "czarch:mza-brno:7008", None),
+            ("https://www.mza.cz/scitacioperaty/digisada/detail/10024/12", "czarch:mza-brno:10024", 12),
             ("https://www.mza.cz/aron/apu/d4a61780-da2e-4276-89f2-5d47d83230ba/dao/x/file/y", "czarch:mza-brno:d4a61780-da2e-4276-89f2-5d47d83230ba", None),
             ("https://katalog.ahmp.cz/pragapublica/permalink?xid=ABCDEF0123456789ABCDEF0123456789&scan=12", "czarch:ahmp:ABCDEF0123456789ABCDEF0123456789", 12),
             ("https://badatelna.ostrava.cz/vademecum/permalink?xid=B7FD1E94240911EBB794000C29D8B843", "czarch:amo-ostrava:b7fd1e94-2409-11eb-b794-000c29d8b843", None),
+            ("https://zayt.org/collections/jewish-familiant-books-1811-1848-redux/28-1", "czarch:nacr:28-1", None),
         ]
         for url, expected_uri, expected_scan in cases:
             parsed = parse_portal_url(url)
@@ -85,6 +92,21 @@ class TestUriAndAliases(unittest.TestCase):
             record_type="S",
         )
         self.assertIn("census:1921:dlouhomilov", aliases)
+
+    def test_upstream_archive_maps_cover_all_supported_archives(self) -> None:
+        self.assertEqual(SDILENI_MAPA_ARCHIVE["nacr"], "na")
+        for code, expected in (
+            ("soa-plzen", "portafontium"),
+            ("soa-praha", "soapraha"),
+            ("ahmp", "ahmp"),
+            ("soa-zamrsk", "vca"),
+            ("mza-brno", "mza"),
+            ("za-opava", "zaopava"),
+            ("soa-trebon", "soatrebon"),
+            ("nacr", "nacr"),
+            ("cuzk", "cuzk"),
+        ):
+            self.assertEqual(SDILENI_INDEX_ARCHIVE[code], expected)
 
 
 if __name__ == "__main__":

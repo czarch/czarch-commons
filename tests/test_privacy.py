@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from czarch.privacy import evaluate_public_eligibility
+from czarch.privacy import evaluate_public_eligibility, sanitize_public_text
 from czarch.util import normalize_settlement_name, parse_historical_date
 
 
@@ -55,6 +55,14 @@ class TestPrivacyAndLocalization(unittest.TestCase):
         self.assertEqual(parse_historical_date("15. července 1907"), ("1907-07-15", 1907))
         self.assertEqual(parse_historical_date("1879 3. / 4. Juni"), ("1879-06-03", 1879))
         self.assertEqual(parse_historical_date("9. XII. 1857"), ("1857-12-09", 1857))
+
+    def test_sanitize_public_text_preserves_https_and_strips_local_paths(self) -> None:
+        raw = "Odkaz https://digi.archives.cz/da/permalink/123 a soubor C:\\tajne\\x.jpg nebo [popis](file:///E:/tajne/y.jpg)"
+        cleaned = sanitize_public_text(raw)
+        self.assertIn("https://digi.archives.cz/da/permalink/123", cleaned)
+        self.assertIn("popis", cleaned)
+        self.assertNotIn("C:\\tajne", cleaned)
+        self.assertNotIn("file:///", cleaned)
 
 
 if __name__ == "__main__":

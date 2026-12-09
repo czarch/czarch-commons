@@ -160,6 +160,30 @@ def _compare_two_readings(a: dict[str, Any], b: dict[str, Any]) -> tuple[float, 
     # 2) Porovnání osob, jejich příjmení, dat narození a rodišť
     persons_a = pa.get("persons") or []
     persons_b = pb.get("persons") or []
+    single_roles = {"dite", "krtence", "krtenec", "otec", "matka", "zenich", "nevesta", "zemrely", "zemrela"}
+    role_map_a = {
+        normalize_ascii(p.get("role") or ""): p
+        for p in persons_a
+        if normalize_ascii(p.get("role") or "") in single_roles and p.get("name")
+    }
+    role_map_b = {
+        normalize_ascii(p.get("role") or ""): p
+        for p in persons_b
+        if normalize_ascii(p.get("role") or "") in single_roles and p.get("name")
+    }
+    for role_k in sorted(set(role_map_a) & set(role_map_b)):
+        pa_r, pb_r = role_map_a[role_k], role_map_b[role_k]
+        if not _same_person_loose(pa_r, pb_r):
+            disputes.append(
+                {
+                    "type": "person_name_mismatch",
+                    "field": f"osoba:{pa_r.get('role') or role_k}",
+                    "project_a": a["source_project"],
+                    "value_a": pa_r.get("name"),
+                    "project_b": b["source_project"],
+                    "value_b": pb_r.get("name"),
+                }
+            )
     for p1 in persons_a:
         for p2 in persons_b:
             if not _same_person_loose(p1, p2):

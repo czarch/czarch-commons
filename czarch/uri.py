@@ -47,12 +47,19 @@ SDILENI_MAPA_ARCHIVE: dict[str, str] = {
     "soa-litomerice": "soa-litomerice",
     "mza-brno": "mza-brno",
     "ahmp": "ahmp",
+    "nacr": "na",
 }
 
 SDILENI_INDEX_ARCHIVE: dict[str, str] = {
     "soa-plzen": "portafontium",
     "soa-praha": "soapraha",
     "ahmp": "ahmp",
+    "soa-zamrsk": "vca",
+    "mza-brno": "mza",
+    "za-opava": "zaopava",
+    "soa-trebon": "soatrebon",
+    "nacr": "nacr",
+    "cuzk": "cuzk",
 }
 
 
@@ -203,9 +210,13 @@ def parse_portal_url(url: str | None) -> ParsedPortalRef | None:
             uid = normalize_uuid_or_vademecum(qs["xid"][0])
             return ParsedPortalRef("soa-litomerice", uid, uid)
 
-    # 7) MZA Brno (Acta Publica + MZA ARON)
+    # 7) MZA Brno (Acta Publica + MZA ARON + Sčítání)
     if "mza.cz" in host or "actapublica.eu" in host:
         if m := re.search(r"/matrika/detail/(\d+)(?:/(\d+))?", path):
+            pid = m.group(1)
+            s_idx = int(m.group(2)) if m.group(2) else None
+            return ParsedPortalRef("mza-brno", pid, pid, scan_index=s_idx)
+        if m := re.search(r"/scitacioperaty/digisada/detail/(\d+)(?:/(\d+))?", path):
             pid = m.group(1)
             s_idx = int(m.group(2)) if m.group(2) else None
             return ParsedPortalRef("mza-brno", pid, pid, scan_index=s_idx)
@@ -243,6 +254,12 @@ def parse_portal_url(url: str | None) -> ParsedPortalRef | None:
     if "cuzk.gov.cz" in host or "cuzk.cz" in host:
         pid = slugify(path or "cuzk")
         return ParsedPortalRef("cuzk", pid, pid)
+
+    # 12) zayt.org (židovské matriky a familianti NA)
+    if "zayt.org" in host:
+        if m := re.search(r"/collections/[^/]+/([a-z0-9-]+)", path, re.I):
+            pid = m.group(1).lower()
+            return ParsedPortalRef("nacr", pid, pid)
 
     return None
 
