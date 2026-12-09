@@ -13,6 +13,7 @@ from czarch.adapters import (
     ingest_sarson_project,
     ingest_vzoha_project,
 )
+from czarch.benchmark import evaluate_benchmark_dataset, format_benchmark_markdown
 from czarch.commons import export_to_commons, import_from_commons
 from czarch.config import load_optional_alias_map, run_export_data, run_sync_all
 from czarch.contributions import export_contribution, import_contributions, validate_contributions
@@ -40,6 +41,7 @@ from czarch.mcp_server import (
 from czarch.nrp import DEFAULT_NRP_API_URL, DEFAULT_NRP_COMMUNITY, publish_to_nrp
 from czarch.quality import recompute_consensus
 from czarch.reports import build_corrections_data, format_corrections_markdown
+from czarch.review_cards import build_review_card_data, render_review_card_html, render_review_card_markdown
 from czarch.sync_remote import DEFAULT_SNAPSHOT_URL, build_public_snapshot, pull_public_snapshot
 from czarch.util import ensure_utf8_stdio, safe_write_text
 
@@ -117,6 +119,17 @@ def _build_parser() -> argparse.ArgumentParser:
     ef = sub.add_parser("export-fixes", help="Vyexportuje přehled ověřených oprav a sporů z Korektovny pro zdrojové projekty")
     ef.add_argument("--format", choices=("markdown", "json"), default="markdown")
     ef.add_argument("--out", default=None, help="Volitelná výstupní cesta (výchozí data_local/opravy_pro_projekty.*)")
+
+    rc = sub.add_parser("export-review-card", help="Vyexportuje samostatnou kartu jednoho záznamu pro externí archivní revizi (T4)")
+    rc.add_argument("entry_uid")
+    rc.add_argument("--format", choices=("html", "markdown", "json"), default="html")
+    rc.add_argument("--question", default="", help="Volitelný paleografický dotaz ke kontrole")
+    rc.add_argument("--out", default=None, help="Výstupní cesta (výchozí exports/review_cards/<entry_uid>.<ext>)")
+
+    bm = sub.add_parser("benchmark", help="Vyhodnotí evaluační benchmark přepisu archiválií (CER / WER)")
+    bm.add_argument("dataset", help="Cesta k JSON souboru benchmarku")
+    bm.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    bm.add_argument("--out", default=None, help="Volitelná výstupní cesta souboru")
 
     ea = sub.add_parser("export-archive", help="Export ALTO-XML, PAGE-XML, CSV rejstříků, IIIF a Userscriptu")
     ea.add_argument("--min-tier", default="T1", choices=("T1", "T2", "T3", "T4"))
@@ -266,6 +279,19 @@ def main() -> int:
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
 
+    if args.cmd == "benchmark":
+        rep = evaluate_benchmark_dataset(args.dataset)
+        if args.format == "json":
+            rendered = json.dumps(rep, ensure_ascii=False, indent=2) + "\n"
+        else:
+            rendered = format_benchmark_markdown(rep)
+        if args.out:
+            safe_write_text(Path(args.out), rendered)
+            print(json.dumps({"output": str(args.out), "samples_count": rep["samples_count"], "systems": rep["systems"]}, ensure_ascii=False, indent=2))
+        else:
+            print(rendered)
+        return 0
+
     db = CzarchDB(args.db)
     try:
         if args.cmd == "ingest":
@@ -348,6 +374,20 @@ def main() -> int:
             content = json.dumps(data, ensure_ascii=False, indent=2) + "\n" if args.format == "json" else format_corrections_markdown(data)
             safe_write_text(out_path, content)
             print(json.dumps({"output": str(out_path), "totals": data["totals"]}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.cmd == "export-review-card":
+            card = build_review_card_data(db, args.entry_uid, question=args.question, anonymize_sources=True)
+            ext = "json" if args.format == "json" else ("md" if args.format == "markdown" else "html")
+            out_path = Path(args.out) if args.out else (exports_dir / "review_cards" / f"{args.entry_uid}.{ext}")
+            if args.format == "json":
+                content = json.dumps(card, ensure_ascii=False, indent=2) + "\n"
+            elif args.format == "markdown":
+                content = render_review_card_markdown(card)
+            else:
+                content = render_review_card_html(card)
+            safe_write_text(out_path, content)
+            print(json.dumps({"output": str(out_path), "entry_uid": args.entry_uid, "archival_citation": card["archival_citation"]}, ensure_ascii=False, indent=2))
             return 0
 
         if args.cmd == "export-archive":

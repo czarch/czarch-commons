@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from ..citations import CITATION_FIELDS, format_archival_citation
 from ..commons import _public_contributor, export_to_commons
 from ..contributions import FORBIDDEN_EXTENSIONS, LEAKED_PATH_RE
 from ..db import CzarchDB
@@ -113,6 +114,7 @@ def _build_filtered_db(
             order_type=v["order_type"] or "",
             explicit_volume_uid=vuid,
             is_public_eligible=1,
+            **{k: (v.get(k) or "") for k in CITATION_FIELDS},
         )
         for a in cur.execute("SELECT alias_key FROM volume_aliases WHERE volume_uid = ?", (vuid,)).fetchall():
             filtered.conn.execute(
@@ -243,6 +245,7 @@ def _build_filtered_db(
                 "archive_code": v["archive_code"],
                 "signature": v["signature"] or v["title"] or vuid,
                 "title": v["title"] or v["signature"] or vuid,
+                "archival_citation": format_archival_citation(v),
                 "url": v["url"] or "",
                 "landmarks": lm_count,
                 "readings": r_count,
@@ -285,7 +288,7 @@ def _render_preview_html(
         )
         vol_rows_list.append(
             f"<tr><td>{html.escape(v['archive_code'])}</td>"
-            f"<td>{html.escape(v['signature'])}</td>"
+            f"<td>{html.escape(v.get('archival_citation') or v['signature'])}</td>"
             f"<td><code>{html.escape(v['volume_uid'])}</code></td>"
             f"<td>{v['landmarks']}</td>"
             f"<td>{v['readings']}</td>"
@@ -444,7 +447,7 @@ def export_rocrate(
             {
                 "@id": ref_id,
                 "@type": "CreativeWork",
-                "name": v["title"] or v["signature"],
+                "name": v.get("archival_citation") or v["title"] or v["signature"],
                 "identifier": v["volume_uid"],
             }
         )

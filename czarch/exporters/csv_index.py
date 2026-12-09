@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from ..citations import format_archival_citation
 from ..db import CzarchDB
 from ..privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES
 from ..quality import TIER_ORDER
@@ -32,7 +33,9 @@ def export_archive_csv(
     rows = [
         dict(r)
         for r in db.conn.execute(
-            """SELECT c.*, v.archive_code, v.signature, v.title AS vol_title
+            """SELECT c.*, v.archive_code, v.signature, v.title AS vol_title,
+                      v.archive_branch, v.fund_name, v.fund_abbr, v.nad_number,
+                      v.inv_no, v.ref_no, v.box_no, v.book_signature, v.places_json
                FROM consensus_entries c
                JOIN volumes v ON c.volume_uid = v.volume_uid
                WHERE c.is_public_eligible = 1
@@ -46,6 +49,7 @@ def export_archive_csv(
         "canonical_scan_uri",
         "archive_code",
         "volume_signature",
+        "archival_citation",
         "scan_index",
         "record_type",
         "event_date_iso",
@@ -69,11 +73,27 @@ def export_archive_csv(
             f"{p.get('name', '')}" + (f" (* {p['birth_date']})" if p.get("birth_date") else "")
             for p in persons
         )
+        vol_dict = {
+            "volume_uid": r["volume_uid"],
+            "archive_code": r["archive_code"],
+            "signature": r["signature"],
+            "title": r["vol_title"],
+            "archive_branch": r["archive_branch"],
+            "fund_name": r["fund_name"],
+            "fund_abbr": r["fund_abbr"],
+            "nad_number": r["nad_number"],
+            "inv_no": r["inv_no"],
+            "ref_no": r["ref_no"],
+            "box_no": r["box_no"],
+            "book_signature": r["book_signature"],
+            "places_json": r["places_json"],
+        }
         row_vals = [
             r["entry_uid"],
             r["scan_uid"],
             r["archive_code"],
             r["signature"] or r["vol_title"],
+            format_archival_citation(vol_dict, scan_index=r["scan_index"]),
             r["scan_index"] if r["scan_index"] is not None else "",
             r["record_type"],
             r["event_date_iso"] or "",

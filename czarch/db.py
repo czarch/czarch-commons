@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from .citations import CITATION_FIELDS, clean_volume_signature, parse_archival_citation_fields
 from .uri import (
     canonical_scan_uri,
     canonical_volume_uri,
@@ -37,6 +38,14 @@ CREATE TABLE IF NOT EXISTS volumes (
     records_json TEXT DEFAULT '{}',
     scan_count INTEGER,
     order_type TEXT DEFAULT '',
+    archive_branch TEXT DEFAULT '',
+    fund_name TEXT DEFAULT '',
+    fund_abbr TEXT DEFAULT '',
+    nad_number TEXT DEFAULT '',
+    inv_no TEXT DEFAULT '',
+    ref_no TEXT DEFAULT '',
+    box_no TEXT DEFAULT '',
+    book_signature TEXT DEFAULT '',
     notes_json TEXT DEFAULT '[]',
     is_public_eligible INTEGER DEFAULT 1,
     privacy_reason TEXT DEFAULT 'ok',
@@ -228,6 +237,10 @@ class CzarchDB:
             self.conn.execute("ALTER TABLE consensus_entries ADD COLUMN t2_reason TEXT DEFAULT ''")
         if "model_diversity" not in cols:
             self.conn.execute("ALTER TABLE consensus_entries ADD COLUMN model_diversity INTEGER DEFAULT 1")
+        vol_cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(volumes)").fetchall()}
+        for cname in CITATION_FIELDS:
+            if cname not in vol_cols:
+                self.conn.execute(f"ALTER TABLE volumes ADD COLUMN {cname} TEXT DEFAULT ''")
 
     def close(self) -> None:
         self.conn.close()
@@ -256,6 +269,14 @@ class CzarchDB:
                    signature = COALESCE(NULLIF(signature, ''), ?),
                    title = COALESCE(NULLIF(title, ''), ?),
                    scan_count = COALESCE(scan_count, ?),
+                   archive_branch = COALESCE(NULLIF(archive_branch, ''), ?),
+                   fund_name = COALESCE(NULLIF(fund_name, ''), ?),
+                   fund_abbr = COALESCE(NULLIF(fund_abbr, ''), ?),
+                   nad_number = COALESCE(NULLIF(nad_number, ''), ?),
+                   inv_no = COALESCE(NULLIF(inv_no, ''), ?),
+                   ref_no = COALESCE(NULLIF(ref_no, ''), ?),
+                   box_no = COALESCE(NULLIF(box_no, ''), ?),
+                   book_signature = COALESCE(NULLIF(book_signature, ''), ?),
                    is_public_eligible = MAX(is_public_eligible, ?),
                    updated_at = ?
                    WHERE volume_uid = ?""",
@@ -266,6 +287,14 @@ class CzarchDB:
                     old_row["signature"],
                     old_row["title"],
                     old_row["scan_count"],
+                    old_row["archive_branch"],
+                    old_row["fund_name"],
+                    old_row["fund_abbr"],
+                    old_row["nad_number"],
+                    old_row["inv_no"],
+                    old_row["ref_no"],
+                    old_row["box_no"],
+                    old_row["book_signature"],
                     old_row["is_public_eligible"],
                     _utcnow(),
                     new_uid,
@@ -320,6 +349,14 @@ class CzarchDB:
         is_public_eligible: int = 1,
         privacy_reason: str = "ok",
         explicit_volume_uid: str = "",
+        archive_branch: str = "",
+        fund_name: str = "",
+        fund_abbr: str = "",
+        nad_number: str = "",
+        inv_no: str = "",
+        ref_no: str = "",
+        box_no: str = "",
+        book_signature: str = "",
     ) -> str:
         """Vyhledá nebo založí kanonický svazek a sjednotí aliasy napříč projekty."""
         parsed = parse_portal_url(url)
@@ -382,6 +419,30 @@ class CzarchDB:
             volume_uid = candidate_uid
 
         clean_places = [normalize_settlement_name(p) for p in (places or []) if p]
+        cleaned_sig = clean_volume_signature(signature)
+        cleaned_title = clean_volume_signature(svazek_text)
+        uid_arch = volume_uid.split(":")[1] if volume_uid.startswith("czarch:") and len(volume_uid.split(":")) >= 3 else ""
+        eff_arch = uid_arch if uid_arch and uid_arch != "local" else arch_code
+        parsed_cit = parse_archival_citation_fields(
+            eff_arch,
+            archiv_text=archiv_text,
+            svazek_text=cleaned_title,
+            signature=cleaned_sig,
+            title=cleaned_title,
+            record_type=record_type or "",
+            places=clean_places,
+            scan_filename=scan_filename,
+        )
+        cit_vals = {
+            "archive_branch": (archive_branch or "").strip() or parsed_cit["archive_branch"],
+            "fund_name": (fund_name or "").strip() or parsed_cit["fund_name"],
+            "fund_abbr": (fund_abbr or "").strip() or parsed_cit["fund_abbr"],
+            "nad_number": (nad_number or "").strip() or parsed_cit["nad_number"],
+            "inv_no": (inv_no or "").strip() or parsed_cit["inv_no"],
+            "ref_no": (ref_no or "").strip() or parsed_cit["ref_no"],
+            "box_no": (box_no or "").strip() or parsed_cit["box_no"],
+            "book_signature": (book_signature or "").strip() or parsed_cit["book_signature"],
+        }
         existing = cur.execute("SELECT * FROM volumes WHERE volume_uid = ?", (volume_uid,)).fetchone()
         if existing:
             prev_places = json.loads(existing["places_json"] or "[]")
@@ -390,7 +451,6 @@ class CzarchDB:
             merged_records = {**prev_records, **(records or {})}
             prev_notes = json.loads(existing["notes_json"] or "[]")
             merged_notes = list(dict.fromkeys([*prev_notes, *(notes or [])]))
-            uid_arch = volume_uid.split(":")[1] if volume_uid.startswith("czarch:") and len(volume_uid.split(":")) >= 3 else ""
             resolved_arch = uid_arch if uid_arch and uid_arch != "local" else (arch_code if arch_code != "local" else existing["archive_code"])
             cur.execute(
                 """UPDATE volumes SET
@@ -404,6 +464,14 @@ class CzarchDB:
                    records_json = ?,
                    scan_count = COALESCE(scan_count, ?),
                    order_type = COALESCE(NULLIF(order_type, ''), ?),
+                   archive_branch = COALESCE(NULLIF(?, ''), archive_branch),
+                   fund_name = COALESCE(NULLIF(?, ''), fund_name),
+                   fund_abbr = COALESCE(NULLIF(?, ''), fund_abbr),
+                   nad_number = COALESCE(NULLIF(?, ''), nad_number),
+                   inv_no = COALESCE(NULLIF(?, ''), inv_no),
+                   ref_no = COALESCE(NULLIF(?, ''), ref_no),
+                   box_no = COALESCE(NULLIF(?, ''), box_no),
+                   book_signature = COALESCE(NULLIF(?, ''), book_signature),
                    notes_json = ?,
                    is_public_eligible = MAX(is_public_eligible, ?),
                    privacy_reason = CASE WHEN MAX(is_public_eligible, ?) = 1 THEN 'ok' ELSE privacy_reason END,
@@ -414,13 +482,21 @@ class CzarchDB:
                     parsed.archive_code if parsed else "",
                     portal_id,
                     url or "",
-                    signature or "",
-                    svazek_text or "",
-                    svazek_text or "",
+                    cleaned_sig or "",
+                    cleaned_title or "",
+                    cleaned_title or "",
                     json.dumps(merged_places, ensure_ascii=False),
                     json.dumps(merged_records, ensure_ascii=False),
                     scan_count,
                     order_type or "",
+                    cit_vals["archive_branch"],
+                    cit_vals["fund_name"],
+                    cit_vals["fund_abbr"],
+                    cit_vals["nad_number"],
+                    cit_vals["inv_no"],
+                    cit_vals["ref_no"],
+                    cit_vals["box_no"],
+                    cit_vals["book_signature"],
                     json.dumps(merged_notes, ensure_ascii=False),
                     is_public_eligible,
                     is_public_eligible,
@@ -432,21 +508,30 @@ class CzarchDB:
             cur.execute(
                 """INSERT INTO volumes (
                     volume_uid, archive_code, portal, portal_id, url, signature, title,
-                    places_json, records_json, scan_count, order_type, notes_json,
-                    is_public_eligible, privacy_reason, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    places_json, records_json, scan_count, order_type,
+                    archive_branch, fund_name, fund_abbr, nad_number, inv_no, ref_no, box_no, book_signature,
+                    notes_json, is_public_eligible, privacy_reason, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     volume_uid,
                     arch_code,
                     parsed.archive_code if parsed else "",
                     portal_id,
                     url or "",
-                    signature or "",
-                    svazek_text or "",
+                    cleaned_sig or "",
+                    cleaned_title or "",
                     json.dumps(clean_places, ensure_ascii=False),
                     json.dumps(records or {}, ensure_ascii=False),
                     scan_count,
                     order_type or "",
+                    cit_vals["archive_branch"],
+                    cit_vals["fund_name"],
+                    cit_vals["fund_abbr"],
+                    cit_vals["nad_number"],
+                    cit_vals["inv_no"],
+                    cit_vals["ref_no"],
+                    cit_vals["box_no"],
+                    cit_vals["book_signature"],
                     json.dumps(notes or [], ensure_ascii=False),
                     is_public_eligible,
                     privacy_reason,
@@ -461,6 +546,72 @@ class CzarchDB:
             )
         self.conn.commit()
         return volume_uid
+
+    def refresh_volume_citations(self) -> int:
+        """Vyčistí `signature`/`title` a doplní strukturovaná citační pole u všech svazků v databázi."""
+        cur = self.conn.cursor()
+        rows = cur.execute("SELECT * FROM volumes").fetchall()
+        updated = 0
+        for row in rows:
+            v = dict(row)
+            vuid = v["volume_uid"]
+            uid_arch = vuid.split(":")[1] if vuid.startswith("czarch:") and len(vuid.split(":")) >= 3 else ""
+            arch = uid_arch or v["archive_code"] or "local"
+            cleaned_sig = clean_volume_signature(v.get("signature") or "")
+            cleaned_title = clean_volume_signature(v.get("title") or "")
+            places = json.loads(v.get("places_json") or "[]")
+            rec_row = cur.execute(
+                "SELECT record_type FROM readings WHERE volume_uid = ? LIMIT 1",
+                (vuid,),
+            ).fetchone()
+            rtype = rec_row["record_type"] if rec_row else ""
+            parsed = parse_archival_citation_fields(
+                arch,
+                svazek_text=cleaned_title,
+                signature=cleaned_sig,
+                title=cleaned_title,
+                record_type=rtype,
+                places=places,
+            )
+            new_vals = {
+                k: (
+                    (parsed.get(k, "") or str(v.get(k) or "").strip())
+                    if k in ("inv_no", "book_signature")
+                    else (str(v.get(k) or "").strip() or parsed.get(k, ""))
+                )
+                for k in CITATION_FIELDS
+            }
+            if (
+                cleaned_sig != (v.get("signature") or "")
+                or cleaned_title != (v.get("title") or "")
+                or any(new_vals[k] != (v.get(k) or "") for k in CITATION_FIELDS)
+            ):
+                cur.execute(
+                    """UPDATE volumes SET
+                       signature = ?, title = ?,
+                       archive_branch = ?, fund_name = ?, fund_abbr = ?, nad_number = ?,
+                       inv_no = ?, ref_no = ?, box_no = ?, book_signature = ?,
+                       updated_at = ?
+                       WHERE volume_uid = ?""",
+                    (
+                        cleaned_sig,
+                        cleaned_title,
+                        new_vals["archive_branch"],
+                        new_vals["fund_name"],
+                        new_vals["fund_abbr"],
+                        new_vals["nad_number"],
+                        new_vals["inv_no"],
+                        new_vals["ref_no"],
+                        new_vals["box_no"],
+                        new_vals["book_signature"],
+                        _utcnow(),
+                        vuid,
+                    ),
+                )
+                updated += 1
+        if updated:
+            self.conn.commit()
+        return updated
 
     def resolve_volume_uid(self, query: str) -> str | None:
         """Najde `volume_uid` z kanonického URI, URL, signatury nebo části názvu."""
@@ -794,7 +945,9 @@ class CzarchDB:
             return []
         fts_query = " ".join(f'"{t}"*' for t in tokens)
         sql = """
-            SELECT c.*, v.signature AS volume_signature, v.title AS volume_title, v.archive_code
+            SELECT c.*, v.signature AS volume_signature, v.title AS volume_title, v.archive_code,
+                   v.archive_branch, v.fund_name, v.fund_abbr, v.nad_number,
+                   v.inv_no, v.ref_no, v.box_no, v.book_signature
             FROM fts_entries f
             JOIN consensus_entries c ON f.entry_uid = c.entry_uid
             JOIN volumes v ON c.volume_uid = v.volume_uid

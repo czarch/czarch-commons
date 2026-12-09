@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ..bbox import estimate_census_row_boxes
+from ..citations import clean_volume_signature, parse_archival_citation_fields
 from ..db import CzarchDB
 from ..privacy import evaluate_public_eligibility
 from ..quality import score_single_reading
@@ -210,7 +211,20 @@ def ingest_dlouhomilov_project(
 
             inv_m = re.search(r"inv_c_(\d+)|inv\.?\s*č\.?\s*(\d+)", f"{src_text} {scan_file}", re.I)
             inv_str = (inv_m.group(1) or inv_m.group(2)) if inv_m else ""
-            vol_title = known_title or src_text
+            vol_title = clean_volume_signature(known_title or src_text)
+            is_benkov = unit_sett == "benkov"
+            census_fund_name = "Okresní úřad Šumperk – I" if is_benkov else "Okresní úřad Zábřeh"
+            census_fund_abbr = "f. OÚ Šumperk I" if is_benkov else "f. OÚ Zábřeh"
+            census_nad = "999" if is_benkov else "1000"
+            parsed_cit = parse_archival_citation_fields(
+                "za-opava",
+                archiv_text="SOkA Šumperk",
+                svazek_text=vol_title,
+                signature=f"{src_text} {scan_file}",
+                record_type="S",
+                places=[sett],
+                scan_filename=scan_file,
+            )
 
             priv_vol = evaluate_public_eligibility(
                 "S",
@@ -223,7 +237,7 @@ def ingest_dlouhomilov_project(
             )
 
             vol_uid = db.resolve_or_register_volume(
-                archiv_text="SOkA Šumperk / ZAO Opava",
+                archiv_text="SOkA Šumperk",
                 svazek_text=vol_title,
                 url=known_url,
                 signature=f"inv. č. {inv_str}" if inv_str else vol_title,
@@ -235,6 +249,12 @@ def ingest_dlouhomilov_project(
                 record_type="S",
                 is_public_eligible=1 if priv_vol.eligible else 0,
                 privacy_reason=priv_vol.reason,
+                archive_branch="SOkA Šumperk",
+                fund_name=census_fund_name,
+                fund_abbr=census_fund_abbr,
+                nad_number=census_nad,
+                inv_no=inv_str or parsed_cit["inv_no"],
+                box_no=parsed_cit["box_no"],
             )
 
             scan_idx = _extract_scan_number_from_text(src_text, c.get("sourceScan") or "", scan_file)
@@ -374,11 +394,12 @@ def ingest_dlouhomilov_project(
                 if not priv.eligible:
                     private_filtered += 1
 
+                cleaned_src = clean_volume_signature(src)
                 vol_uid = db.resolve_or_register_volume(
                     archiv_text=src,
-                    svazek_text=src,
+                    svazek_text=cleaned_src,
                     url=archive_url,
-                    signature=src,
+                    signature=cleaned_src,
                     places=[default_sett],
                     scan_filename=scan_file,
                     settlement=default_sett,
@@ -397,7 +418,7 @@ def ingest_dlouhomilov_project(
                 houses_found = extract_house_numbers(full_text, src)
                 if house_nr and house_nr not in houses_found:
                     houses_found.insert(0, house_nr)
-                sett = extract_settlement_from_texts(full_text, src) or default_sett
+                sett = extract_settlement_from_texts(full_text) or default_sett
                 persons = extract_persons_from_text("", full_text, owner)
 
                 preview_path = ""
@@ -463,7 +484,7 @@ def ingest_dlouhomilov_project(
     chybejici = root / "pracovni" / "scitani_1921" / "CHYBEJICI.md"
     if chybejici.exists():
         vol_uid_1921 = db.resolve_or_register_volume(
-            archiv_text="SOkA Šumperk / ZAO Opava",
+            archiv_text="SOkA Šumperk",
             svazek_text=KNOWN_CENSUS_URLS[(1921, "dlouhomilov")][1],
             url=KNOWN_CENSUS_URLS[(1921, "dlouhomilov")][0],
             signature="inv. č. 1863, fascikl 3",
@@ -472,6 +493,12 @@ def ingest_dlouhomilov_project(
             settlement="Dlouhomilov",
             year=1921,
             record_type="S",
+            archive_branch="SOkA Šumperk",
+            fund_name="Okresní úřad Zábřeh",
+            fund_abbr="f. OÚ Zábřeh",
+            nad_number="1000",
+            inv_no="1863",
+            box_no="fasc. 3",
         )
         for line in chybejici.read_text(encoding="utf-8", errors="replace").splitlines():
             if m := re.match(r"^\s*-\s*(\d{2,4})\s*=\s*(.+)$", line):

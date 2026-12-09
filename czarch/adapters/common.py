@@ -28,6 +28,17 @@ _NON_NAME_PREFIXES = (
 )
 
 
+_COMMON_GIVEN_NAMES_ASCII: set[str] = {
+    "antonin", "josef", "jan", "johann", "frantisek", "franz", "karel", "karl",
+    "petr", "pavel", "paul", "jakub", "vaclav", "jiri", "georg", "alois",
+    "martin", "matous", "ondrej", "tomas", "jakob", "ignac", "vincent", "vincenc",
+    "rudolf", "edvard", "anna", "marie", "maria", "terezie", "theresia",
+    "katerina", "barbora", "barbara", "johanna", "amalia", "amalie", "rozalie",
+    "bozena", "anezka", "emilie", "alzbeta", "magdalena", "josefa", "frantiska",
+    "veronika", "hedvika", "helena", "pavlina", "ludmila", "marketa", "julie", "klara",
+}
+
+
 def extract_columns_from_orig(orig_text: str) -> list[str]:
     """Vytáhne názvy sloupců ve formátu [Název sloupce] z diplomatického přepisu."""
     cols: list[str] = []
@@ -60,6 +71,12 @@ def extract_settlement_from_texts(*texts: str) -> str:
     """Pokusí se rozpoznat název obce/osady v normalizovaném tvaru."""
     joined = " ".join(t for t in texts if t)
     norm_j = normalize_ascii(joined)
+    # Odfiltruj správní / panský kontext (např. „Velkostatek Zábřeh“, „OÚ Šumperk“), aby nepřebil skutečnou obec
+    norm_j = re.sub(
+        r"\b(?:velkostatek\s+zabreh|panstvi\s+zabreh|okresni\s+urad\s+(?:zabreh|sumperk)|okresni\s+hejtmanstvi\s+(?:zabreh|sumperk)|(?:f\.\s*)?(?:ou|vs)\s+(?:zabreh|sumperk)(?:\s+i)?)\b",
+        " ",
+        norm_j,
+    )
     known = [
         ("medelske", "Medelské"),
         ("dreihofen", "Medelské"),
@@ -119,9 +136,14 @@ def extract_persons_from_text(
         if not all(w[0].isupper() for w in words if w not in ("roz.", "ml.", "st.")):
             return
         # Odfiltruj povolání omylem zachycené jako rodiště za rokem (např. „* 1793, Grundbesitzer – vlastník“)
-        bp_clean = normalize_place_text(bplace).strip(" ,;-–")
+        bp_clean = re.sub(r",?\s*(?:křtěn|pohřben)[^,;]*", "", bplace, flags=re.I)
+        bp_clean = normalize_place_text(bp_clean).strip(" ,;-–")
         bp_low = normalize_ascii(bp_clean)
-        if any(k in bp_low for k in ("grundbesitzer", "vlastnik", "rolnik", "sedlak", "domkar", "vymenkar", "podruh", "kojak", "celedin", "sluzka")):
+        if (
+            any(k in bp_low for k in ("grundbesitzer", "vlastnik", "rolnik", "sedlak", "domkar", "vymenkar", "podruh", "kojak", "celedin", "sluzka"))
+            or any(tok in bp_low for tok in ("†", "fol.", "str.", "pag.", "sn."))
+            or (bp_clean and not re.search(r"[a-záčďéěíňóřšťúůýžäöüß]{3,}", bp_clean, re.I))
+        ):
             bp_clean = ""
         key = normalize_ascii(clean)
         iso_b, yr_b = parse_historical_date(bdate)
@@ -171,21 +193,29 @@ def extract_persons_from_text(
             body = m.group(2).split(",")[0].split("|")[0].strip()
             body = re.sub(r"\s*\([^)]*\)", "", body).strip()
             body = re.split(r"\s+v\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]", body)[0].strip()
+            b_words = body.split()
+            if len(b_words) == 2:
+                w0_n, w1_n = normalize_ascii(b_words[0]), normalize_ascii(b_words[1])
+                if w1_n in _COMMON_GIVEN_NAMES_ASCII and w0_n not in _COMMON_GIVEN_NAMES_ASCII:
+                    body = f"{b_words[1]} {b_words[0]}"
             b_m = re.search(r"nar\.\s*(\d{1,2}\.\s*[a-záčďéěíňóřšťúůýž.]+\s*\d{4})\s*(?:v\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+))?", m.group(2), re.I)
             add_person(body, role=role, bdate=b_m.group(1) if b_m else "", bplace=(b_m.group(2) or "") if b_m else "")
 
     # 3) Jména se závorkou (* datum místo) ze shrnutí nebo timeline
+    up_ch = "A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽÄÖÜ"
+    lo_ch = "a-záčďéěíňóřšťúůýžäöüß"
     name_date_pat = re.compile(
-        r"([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+(?:\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+){1,2})\s*\(\s*\*\s*([^)]+)\)"
+        rf"([{up_ch}][{lo_ch}]+(?:\s+[{up_ch}][{lo_ch}]+){{1,3}})\s*\(\s*\*\s*([^)]+)\)"
     )
     for m in name_date_pat.finditer(combined):
         inside = m.group(2).strip()
-        iso_b, _ = parse_historical_date(inside)
-        place_guess = re.sub(r"^[0-9.\s]+(?:[IVX]+\.\s*)?(?:\d{4})?\s*", "", inside).strip(" ,")
-        add_person(m.group(1), bdate=iso_b or inside, bplace=place_guess)
+        birth_part = re.split(r"[,;]\s*(?:†|\+|zemř\.|fol\.|str\.|pag\.|sn\.|křtěn)", inside, maxsplit=1, flags=re.I)[0].strip()
+        iso_b, _ = parse_historical_date(birth_part)
+        place_guess = re.sub(r"^[0-9.\s]+(?:[IVX]+\.\s*)?(?:\d{4})?\s*", "", birth_part).strip(" ,")
+        add_person(m.group(1), bdate=iso_b or birth_part, bplace=place_guess)
 
     # 4) Obecný fallback jmen ze shrnutí/názvu
-    for m in re.finditer(r"\b([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]{2,}\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]{2,}(?:\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]{2,})?)\b", summary_text or nazev):
+    for m in re.finditer(rf"\b([{up_ch}][{lo_ch}]{{2,}}\s+[{up_ch}][{lo_ch}]{{2,}}(?:\s+[{up_ch}][{lo_ch}]{{2,}})?)\b", summary_text or nazev):
         add_person(m.group(1))
 
     return persons

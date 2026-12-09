@@ -31,8 +31,14 @@ Každý svazek a snímek je adresován deterministickým identifikátorem nezáv
   * `czarch:ahmp:<XID>` (Pragapublica AHMP)
 * **Snímek:** `<volume_uri>:sn:<scan_index>` (např. `...:sn:84`)
 
-### Párování přes aliasy (`volume_aliases`)
+### Párování přes aliasy (`volume_aliases`) a strukturované archivní citace
 Protože jeden projekt cituje svazek URL permalinkem (`29e3f91ac933f2f4:...`) a jiný textovou signaturou (`sign. Zá II 10`, `inv. č. 14834`), systém udržuje tabulku normalizovaných aliasů (`sig:za-opava:za-ii-10`, `inv:za-opava:14834`, `census:1921:dlouhomilov`), která při dodatečném příjmu URL automaticky sloučí dříve založené syntetické záznamy pod kanonické URI.
+
+Podle doporučení sekce archivnictví FF UPOL rozkládá každý svazek v `volumes` a `czarch-data` svou identitu na strukturovaná pole (`archive_branch`, `fund_name`, `fund_abbr`, `nad_number`, `inv_no`, `ref_no`, `box_no`, `book_signature`), ze kterých `format_archival_citation()` skládá jednotnou českou citaci (`<Archiv>, <zkrácený fond>, inv. č., ref. č., kart./fasc., sign., sn.`), aniž by číslo `NAD` nahrazovalo název fondu.
+
+### Sdílené karty k revizi (`T4`) a benchmark přepisu (`CER / WER`)
+* **`czarch.py export-review-card <entry_uid>`** (a tlačítko *„📩 Karta k revizi“* v Korektovně `/api/review-card/<entry_uid>`) generuje samostatnou HTML/Markdown/JSON kartu jediného sporného zápisu bez binárních skenů (pouze citace, poloha výřezu, permalink do archivu a předvyplněný formulář odpovědi pro archivní etalon `T4`).
+* **`czarch.py benchmark <dataset.json>`** vyhodnocuje znakovou (`CER`) a slovní (`WER`) chybovost nástrojů (PERO-OCR, Transkribus, multimodální LLM) proti etalonu `T4` (`benchmarks/`).
 
 ---
 

@@ -24,7 +24,8 @@ a převádí je do podoby sdílené vrstvy indexované podle **kanonického URI 
 2. **Zpřesněné měření kvality (`Q-Score`, `T0–T4`, důvod `T2`) & princip 4 očí:**
    - Páruje nezávislé přepisy téhož snímku z různých projektů, sleduje různorodost modelových rodin (`t2_reason`: `multi_source_diverse` vs. `multi_source_same_model`) a odhaluje skutečné rozpory.
    - Křížová triangulace povyšuje záznam na `T2` (`triangulated_majority`) pouze tehdy, když shodu jména a přesného data narození potvrdí **většina osob zápisu** (u větších sčítacích archů striktní většina).
-   - **Webová Korektovna (`czarch.py serve`)** nabízí interaktivní lupu (zoom + pan + vysoký kontrast), filtrování fronty `T1–T4` (projekt, archiv, druh pramene, svazek, náhledy), rozdělení falešných sporů, ruční uzávěru soukromí, tlačítko `sync-all` a read-only export přehledu oprav pro zdrojové projekty (`export-fixes`).
+   - **Webová Korektovna (`czarch.py serve`)** nabízí interaktivní lupu (zoom + pan + vysoký kontrast), filtrování fronty `T1–T4` (projekt, archiv, druh pramene, svazek, náhledy), rozdělení falešných sporů, ruční uzávěru soukromí, tlačítko `sync-all`, export samostatných **karet k revizi (`export-review-card` / `📩 Karta k revizi`)** pro externí archivní konzultace `T4` a read-only export přehledu oprav pro zdrojové projekty (`export-fixes`).
+   - **Strukturované archivní citace (`czarch/citations.py`) & benchmark (`czarch.py benchmark`):** každý svazek nese standardní českou archivní citaci se zkráceným názvem fondu před evidenčním číslem (`archive_branch`, `fund_abbr`, `inv_no`, `ref_no`, `box_no`, `book_signature`, `archival_citation`), a modul `czarch/benchmark.py` umožňuje měřit `CER` / `WER` chybovost nástrojů přepisu proti etalonům `T4` (`benchmarks/`).
 3. **Návrat dat zpět archivům ve 4 standardech (`exports/`, bez nearchivních `local` edic):**
    - **ALTO-XML v4.2** a **PAGE-XML 2019-07-15** (s váhou jistoty `@WC` / `@conf` = `Q-Score`) pro indexování v **ARON** a **Vademecum (ZAO Opava)**.
    - **CSV rejstříky** (matriky i domy/sčítání) + exporty kompatibilní s **`ondrnovy/mapa-matrik`** a **`pe-pan/matriky-index`**.
@@ -57,8 +58,12 @@ python -X utf8 czarch.py stats
 # 3. Spuštění webové Korektovny (http://127.0.0.1:8765)
 python -X utf8 czarch.py serve --port 8765
 
-# 4. Read-only přehled lidských oprav pro zdrojové projekty
+# 4. Read-only přehled lidských oprav pro zdrojové projekty + karta jednoho zápisu k externí revizi (T4)
 python -X utf8 czarch.py export-fixes --format markdown
+python -X utf8 czarch.py export-review-card <entry_uid> --format html --question "Prosím o kontrolu příjmení."
+
+# 4b. Vyhodnocení benchmarku přepisu (CER / WER)
+python -X utf8 czarch.py benchmark benchmarks/sample_template.json --format markdown
 
 # 5. Spolupráce v komunitě (stažení veřejného snapshotu z czarch-data / validace stromu / RO-Crate 1.1)
 python -X utf8 czarch.py pull

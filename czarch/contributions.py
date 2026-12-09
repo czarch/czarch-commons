@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from .citations import CITATION_FIELDS, format_archival_citation
 from .commons import _public_contributor
 from .db import CzarchDB
 from .privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES, evaluate_public_eligibility, sanitize_public_text
@@ -541,6 +542,15 @@ def _collect_volume_records(
         "url": vol["url"],
         "signature": vol["signature"],
         "title": vol["title"],
+        "archive_branch": vol.get("archive_branch") or "",
+        "fund_name": vol.get("fund_name") or "",
+        "fund_abbr": vol.get("fund_abbr") or "",
+        "nad_number": vol.get("nad_number") or "",
+        "inv_no": vol.get("inv_no") or "",
+        "ref_no": vol.get("ref_no") or "",
+        "box_no": vol.get("box_no") or "",
+        "book_signature": vol.get("book_signature") or "",
+        "archival_citation": format_archival_citation(vol),
         "places": json.loads(vol["places_json"] or "[]"),
         "records": json.loads(vol["records_json"] or "{}"),
         "scan_count": vol["scan_count"],
@@ -1021,6 +1031,9 @@ def validate_contributions(
                 )
                 continue
 
+            if kind == "volume" and "archival_citation" in rec and not isinstance(rec["archival_citation"], str):
+                errors.append(f"{rel}:{lineno}: archival_citation musí být řetězec")
+
             if kind == "reading":
                 priv = evaluate_public_eligibility(
                     rec.get("record_type"),
@@ -1093,6 +1106,7 @@ def import_contributions(
             order_type=data.get("order_type") or "",
             explicit_volume_uid=data.get("volume_uid") or "",
             is_public_eligible=1,
+            **{k: (data.get(k) or "") for k in CITATION_FIELDS},
         )
         vol_map[data["volume_uid"]] = vuid
         for ak in data.get("aliases") or []:

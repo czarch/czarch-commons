@@ -1,0 +1,38 @@
+{
+  "benchmark_name": "Ukázkový pilotní benchmark kurentu a české matriky (ZAO – pob. Olomouc)",
+  "description": "Šablona pro srovnání PERO-OCR, Transkribus a LLM s písařským profilem czarch na veřejně přístupných archiváliích po ochranné lhůtě.",
+  "samples": [
+    {
+      "sample_id": "dlouhomilov_z_1939_sn177",
+      "archival_citation": "ZAO – pob. Olomouc, f. Sbírka matrik SMK, inv. č. 14834, sign. Zá II 10, sn. 177",
+      "canonical_scan_uri": "czarch:za-opava:29e3f91ac933f2f4:262ea947:14854cd873e:-7eb6:sn:177",
+      "permalink": "https://digi.archives.cz/da/permalink/29e3f91ac933f2f4:262ea947:14854cd873e:-7eb6",
+      "century": "20. stol. (1939)",
+      "language": "čeština",
+      "script": "latinka / novogotická kurzíva",
+      "reference_tier": "T4",
+      "reference_text": "Dlouhomilov čp. 12. Františka Minářová, vdova po Josefu Minářovi, chalupníku v Dlouhomilově, rozená Kožoušková, narozena 5. února 1887.",
+      "hypotheses": {
+        "pero-ocr": "Dlouhomilov čp. 12. Františka Minářová, vdova po Josefu Minářovi, chalupniku v Dlouhomilově, rozená Kožoušková, narozena 5. unora 1887.",
+        "transkribus": "Dlouhomilov čp. 12. Františka Minářova, vdova po Josefu Minařovi, chalupníku v Dlouhomilove, rozena Kožoušková, narozena 5. února 1887.",
+        "llm-czarch-scribe": "Dlouhomilov čp. 12. Františka Minářová, vdova po Josefu Minářovi, chalupníku v Dlouhomilově, rozená Kožoušková, narozena 5. února 1887."
+      }
+    },
+    {
+      "sample_id": "bludov_n_1888_sn48",
+      "archival_citation": "ZAO – pob. Olomouc, f. Sbírka matrik SMK, inv. č. 7990, sign. Šu IV 11, sn. 48",
+      "canonical_scan_uri": "czarch:za-opava:sig-za-opava-su-iv-11:sn:48",
+      "permalink": "",
+      "century": "19. stol. (1888)",
+      "language": "čeština",
+      "script": "smíšené písmo / kurent",
+      "reference_tier": "T4",
+      "reference_text": "Amalia Vincencia Motyková, dcera Antonína Motyky, koláře v Bludově čp. 224, a Amálie rozené Dvořákové z Dlouhomilova.",
+      "hypotheses": {
+        "pero-ocr": "Amalia Vincencia Motykova, dcera Antonina Motyky, koláře v Bludově čp. 224, a Amalie rozene Dvořákove z Dlouhomilova.",
+        "transkribus": "Amalia Vincencia Motyková, dcera Antonína Motyky, koláře v Bludově čp. 224, a Amálie rozené Dvořákovy z Dlouhomilova.",
+        "llm-czarch-scribe": "Amalia Vincencia Motyková, dcera Antonína Motyky, koláře v Bludově čp. 224, a Amálie rozené Dvořákové z Dlouhomilova."
+      }
+    }
+  ]
+}

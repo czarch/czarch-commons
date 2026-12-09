@@ -212,7 +212,8 @@ def sync_all_on_db(
         else:
             raise ValueError(f"Neznámý adaptér pro projekt {name}: {adapter}")
 
-    # 3) Přepočet konsenzu, T2 a triangulace
+    # 3) Přepočet konsenzu, T2 a triangulace + aktualizace strukturovaných citací svazků
+    db.refresh_volume_citations()
     consensus = recompute_consensus(db)
 
     # 4) Vyčistit staré generované soubory a vyexportovat čistý stav
@@ -343,7 +344,10 @@ def run_export_data(
                     ingested[name] = ingest_vzoha_project(db, path, project_name=name, reference_year=ref_year)
                 else:
                     raise ValueError(f"Neznámý adaptér pro projekt {name}: {adapter}")
+            db.refresh_volume_citations()
             consensus = recompute_consensus(db)
+        else:
+            db.refresh_volume_citations()
 
         contrib_res = export_configured_contributions(
             db,

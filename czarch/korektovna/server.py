@@ -11,11 +11,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from ..citations import format_archival_citation
 from ..config import load_projects_config, sync_all_on_db
 from ..db import CzarchDB
 from ..mcp_server import tool_lookup_scan
 from ..quality import recompute_consensus
 from ..reports import build_corrections_data, format_corrections_markdown
+from ..review_cards import build_review_card_data, render_review_card_html, render_review_card_markdown
 from ..scribe import build_scribe_profile, format_scribe_profile_markdown
 from ..util import safe_write_text
 
@@ -91,12 +93,14 @@ def _enrich_entry_with_readings(
         r["has_preview"] = bool(p and Path(p).exists())
         r.pop("local_preview_path", None)
 
-    vol = db.conn.execute("SELECT signature, title, archive_code, url FROM volumes WHERE volume_uid = ?", (entry["volume_uid"],)).fetchone()
+    vol = db.conn.execute("SELECT * FROM volumes WHERE volume_uid = ?", (entry["volume_uid"],)).fetchone()
+    vol_dict = dict(vol) if vol else {"volume_uid": entry["volume_uid"], "archive_code": ""}
     ov_map = privacy_overrides if privacy_overrides is not None else db.get_privacy_overrides()
     ov = ov_map.get(entry["entry_uid"])
     out = dict(entry)
-    out["volume_signature"] = (vol["signature"] or vol["title"]) if vol else entry["volume_uid"]
-    out["archive_code"] = vol["archive_code"] if vol else ""
+    out["volume_signature"] = (vol_dict.get("signature") or vol_dict.get("title")) if vol else entry["volume_uid"]
+    out["archival_citation"] = format_archival_citation(vol_dict, scan_index=entry.get("scan_index"))
+    out["archive_code"] = vol_dict.get("archive_code", "") if vol else ""
     out["persons"] = json.loads(entry.get("persons_json") or "[]")
     out["dispute_details"] = json.loads(entry.get("dispute_details_json") or "{}")
     out["triangulation_links"] = json.loads(entry.get("triangulation_links_json") or "[]")
@@ -196,9 +200,13 @@ def create_server(
                     archives = [r[0] for r in cur.execute("SELECT DISTINCT archive_code FROM volumes WHERE length(archive_code) > 0 ORDER BY archive_code").fetchall()]
                     rtypes = [r[0] for r in cur.execute("SELECT DISTINCT record_type FROM consensus_entries WHERE length(record_type) > 0 ORDER BY record_type").fetchall()]
                     vols = [
-                        {"volume_uid": r["volume_uid"], "label": r["signature"] or r["title"] or r["volume_uid"], "archive_code": r["archive_code"]}
+                        {
+                            "volume_uid": r["volume_uid"],
+                            "label": format_archival_citation(dict(r)) or r["signature"] or r["title"] or r["volume_uid"],
+                            "archive_code": r["archive_code"],
+                        }
                         for r in cur.execute(
-                            """SELECT DISTINCT v.volume_uid, v.signature, v.title, v.archive_code
+                            """SELECT DISTINCT v.*
                                FROM volumes v
                                JOIN consensus_entries c ON v.volume_uid = c.volume_uid
                                ORDER BY v.archive_code, COALESCE(NULLIF(v.signature, ''), v.title)"""
@@ -295,6 +303,7 @@ def create_server(
                     vols = []
                     for v in app.db.conn.execute("SELECT * FROM volumes ORDER BY archive_code, signature").fetchall():
                         vd = dict(v)
+                        vd["archival_citation"] = format_archival_citation(vd)
                         vd["places"] = json.loads(vd.pop("places_json", "[]") or "[]")
                         vd["records"] = json.loads(vd.pop("records_json", "{}") or "{}")
                         vd["entries_count"] = app.db.conn.execute(
@@ -339,7 +348,42 @@ def create_server(
                 q_str = qs.get("q", [""])[0]
                 with app.lock:
                     items = app.db.search_fts(q_str, limit=30)
+                for it in items:
+                    it["archival_citation"] = format_archival_citation(it, scan_index=it.get("scan_index"))
                 self._send_json({"count": len(items), "results": items})
+                return
+
+            if path.startswith("/api/review-card/"):
+                entry_uid = urllib.parse.unquote(path[len("/api/review-card/") :]).strip()
+                fmt = (qs.get("format", ["html"])[0] or "html").lower()
+                question = qs.get("question", [""])[0] or ""
+                download = (qs.get("download", ["0"])[0] or "0").lower() in ("1", "true", "yes")
+                with app.lock:
+                    try:
+                        card = build_review_card_data(app.db, entry_uid, question=question, anonymize_sources=True)
+                    except KeyError as exc:
+                        self._send_json({"error": str(exc)}, status=404)
+                        return
+                if fmt == "json":
+                    raw = json.dumps(card, ensure_ascii=False, indent=2).encode("utf-8")
+                    ctype = "application/json; charset=utf-8"
+                    ext = "json"
+                elif fmt in ("md", "markdown"):
+                    raw = render_review_card_markdown(card).encode("utf-8")
+                    ctype = "text/markdown; charset=utf-8"
+                    ext = "md"
+                else:
+                    raw = render_review_card_html(card).encode("utf-8")
+                    ctype = "text/html; charset=utf-8"
+                    ext = "html"
+                self.send_response(200)
+                self._send_cors()
+                self.send_header("Content-Type", ctype)
+                if download:
+                    self.send_header("Content-Disposition", f'attachment; filename="{entry_uid}.{ext}"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
                 return
 
             if path == "/api/preview":

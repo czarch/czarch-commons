@@ -149,10 +149,11 @@ async function loadDisputes() {
           <div>
             <span class="tier tier-DISPUTE">SPOR</span>
             <strong>${esc(e.title || e.record_type)}</strong>
-            <span class="muted">· ${esc(e.volume_signature)} · sn. ${esc(e.scan_index ?? "?")} · čp. ${esc(e.house_number || "–")}</span>
+            <span class="muted">· ${esc(e.archival_citation || e.volume_signature)} · čp. ${esc(e.house_number || "–")}</span>
             ${privacyBadge(e)}
           </div>
           <div class="actions-row" style="margin-top:0;">
+            <a class="btn btn-sm" href="/api/review-card/${encodeURIComponent(e.entry_uid)}?format=html" target="_blank" rel="noopener">📩 Karta k revizi</a>
             <button class="btn btn-warn btn-sm" onclick="splitDispute('${esc(e.entry_uid)}')" title="Pokud jde o dva různé zápisy omylem spárované k sobě">✂️ Rozdělit (dva různé zápisy)</button>
             <button class="btn btn-sm" onclick="togglePrivacy('${esc(e.entry_uid)}', ${!e.is_forced_private})">${privBtnLabel}</button>
             ${e.permalink ? `<a href="${esc(e.permalink)}" target="_blank" rel="noopener">Otevřít v archivu ↗</a>` : ""}
@@ -283,7 +284,7 @@ function renderQueueCard() {
           <button class="btn btn-sm" onclick="stepQueue(1)">Další (J) →</button>
         </div>
       </div>
-      <div class="muted">${esc(e.volume_signature)} · sn. ${esc(e.scan_index ?? "?")} · ${esc(e.settlement)} čp. ${esc(e.house_number || "–")}
+      <div class="muted">${esc(e.archival_citation || e.volume_signature)} · ${esc(e.settlement)} čp. ${esc(e.house_number || "–")}
         ${e.permalink ? `· <a href="${esc(e.permalink)}" target="_blank" rel="noopener">Archiv ↗</a>` : ""}
       </div>
       ${rWithPreview ? previewBlock(rWithPreview.reading_id, `${e.title || e.record_type} · sn. ${e.scan_index ?? "?"}`) : ""}
@@ -293,6 +294,7 @@ function renderQueueCard() {
       <div class="actions-row">
         <button class="btn btn-green" onclick="approveQueue('T3')">Potvrdit T3 (A)</button>
         <button class="btn btn-gold" onclick="approveQueue('T4')">Expertní T4 (G)</button>
+        <a class="btn btn-sm" href="/api/review-card/${encodeURIComponent(e.entry_uid)}?format=html" target="_blank" rel="noopener">📩 Karta k revizi</a>
         <button class="btn btn-sm" onclick="togglePrivacy('${esc(e.entry_uid)}', ${!e.is_forced_private})">${privBtnLabel}</button>
       </div>
     </div>
@@ -331,7 +333,7 @@ async function loadVolumes() {
   document.getElementById("volumes-list").innerHTML = state.volumes
     .map((v) => `
       <button class="vol-item" onclick="selectVolume('${esc(v.volume_uid)}', this)">
-        <strong>${esc(v.signature || v.title || v.portal_id)}</strong>
+        <strong>${esc(v.archival_citation || v.signature || v.title || v.portal_id)}</strong>
         <small>${esc(v.archive_code)} · ${v.entries_count} zápisů · ${v.landmarks_count} T0 bodů ${v.is_public_eligible ? "" : "· SOUKROMÉ"}</small>
       </button>
     `)
@@ -377,7 +379,7 @@ function setupSearch() {
       <div class="source-box" style="margin-bottom:8px;">
         <span class="tier tier-${r.has_dispute ? "DISPUTE" : esc(r.final_tier)}">${r.has_dispute ? "SPOR" : esc(r.final_tier)}</span>
         <strong>${esc(r.title)}</strong>
-        <span class="muted">· ${esc(r.volume_signature)} · sn. ${esc(r.scan_index ?? "?")} · ${esc(r.settlement)} čp. ${esc(r.house_number || "–")}</span>
+        <span class="muted">· ${esc(r.archival_citation || r.volume_signature)} · ${esc(r.settlement)} čp. ${esc(r.house_number || "–")}</span>
         <div style="margin-top:4px;">${esc((r.merged_summary || r.merged_cs || r.merged_orig || "").slice(0, 320))}</div>
       </div>
     `).join("");

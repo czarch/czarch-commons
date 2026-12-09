@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .citations import CITATION_FIELDS, format_archival_citation
 from .db import CzarchDB
 from .privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES, evaluate_public_eligibility, sanitize_public_text
 from .quality import recompute_consensus
@@ -111,6 +112,15 @@ def export_to_commons(
             "url": vol["url"],
             "signature": vol["signature"],
             "title": vol["title"],
+            "archive_branch": vol.get("archive_branch") or "",
+            "fund_name": vol.get("fund_name") or "",
+            "fund_abbr": vol.get("fund_abbr") or "",
+            "nad_number": vol.get("nad_number") or "",
+            "inv_no": vol.get("inv_no") or "",
+            "ref_no": vol.get("ref_no") or "",
+            "box_no": vol.get("box_no") or "",
+            "book_signature": vol.get("book_signature") or "",
+            "archival_citation": format_archival_citation(vol),
             "places": json.loads(vol["places_json"] or "[]"),
             "records": json.loads(vol["records_json"] or "{}"),
             "scan_count": vol["scan_count"],
@@ -232,6 +242,7 @@ def import_from_commons(db: CzarchDB, commons_dir: str | Path) -> dict[str, int]
                 order_type=data.get("order_type") or "",
                 explicit_volume_uid=data.get("volume_uid") or "",
                 is_public_eligible=1,
+                **{k: (data.get(k) or "") for k in CITATION_FIELDS},
             )
             for ak in data.get("aliases") or []:
                 db.conn.execute("INSERT OR IGNORE INTO volume_aliases (alias_key, volume_uid) VALUES (?, ?)", (ak, vuid))

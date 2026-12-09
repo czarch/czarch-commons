@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .citations import format_archival_citation
 from .commons import export_to_commons
 from .db import CzarchDB
 from .privacy import evaluate_public_eligibility
@@ -97,6 +98,13 @@ def tool_lookup_volume(db: CzarchDB, args: dict[str, Any]) -> dict[str, Any]:
             {
                 "volume_uid": v["volume_uid"],
                 "archive_code": v["archive_code"],
+                "archive_branch": v.get("archive_branch") or "",
+                "fund_abbr": v.get("fund_abbr") or "",
+                "inv_no": v.get("inv_no") or "",
+                "ref_no": v.get("ref_no") or "",
+                "box_no": v.get("box_no") or "",
+                "book_signature": v.get("book_signature") or "",
+                "archival_citation": format_archival_citation(v),
                 "signature": v["signature"],
                 "title": v["title"],
                 "url": v["url"],
@@ -146,12 +154,15 @@ def tool_lookup_scan(db: CzarchDB, args: dict[str, Any]) -> dict[str, Any]:
         ]
         landmarks = []
 
+    vol_row = db.conn.execute("SELECT * FROM volumes WHERE volume_uid = ?", (vol_uid,)).fetchone()
+    vol_dict = dict(vol_row) if vol_row else {"volume_uid": vol_uid}
     entries_out: list[dict[str, Any]] = []
     for r in rows:
         item: dict[str, Any] = {
             "entry_uid": r["entry_uid"],
             "scan_uid": r["scan_uid"],
             "scan_index": r["scan_index"],
+            "archival_citation": format_archival_citation(vol_dict, scan_index=r["scan_index"]),
             "record_type": r["record_type"],
             "event_date_iso": r["event_date_iso"],
             "settlement": r["settlement"],
@@ -184,6 +195,7 @@ def tool_lookup_scan(db: CzarchDB, args: dict[str, Any]) -> dict[str, Any]:
     return {
         "found": True,
         "volume_uid": vol_uid,
+        "archival_citation": format_archival_citation(vol_dict, scan_index=scan_index),
         "scan_index": scan_index,
         "landmarks": landmarks,
         "entries": entries_out,
@@ -206,6 +218,7 @@ def tool_search_archive_memory(db: CzarchDB, args: dict[str, Any]) -> dict[str, 
             "entry_uid": r["entry_uid"],
             "volume_uid": r["volume_uid"],
             "volume_signature": r["volume_signature"],
+            "archival_citation": format_archival_citation(r, scan_index=r["scan_index"]),
             "scan_uid": r["scan_uid"],
             "scan_index": r["scan_index"],
             "record_type": r["record_type"],
