@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import datetime
+import hashlib
 import io
 import json
 import re
@@ -490,8 +491,7 @@ def _resolve_index_book_id(idx_arch: str, pid: str, vol: dict[str, Any]) -> str:
                 sig_norm,
             ):
                 return f"{m.group(1)}-{m.group(2)}-{m.group(3)}".lower()
-            if len(hex_only) >= 8:
-                return hex_only[:8].lower()
+            return hashlib.sha256(pid.strip().encode("utf-8")).hexdigest()[:8]
     return _safe_fs_name(pid.lower())
 
 
@@ -616,28 +616,148 @@ def _index_obsah_for_archive(idx_arch: str) -> str:
     return "snímek = pořadí snímku v prohlížeči archivu; zatím jen jednotlivé zápisy"
 
 
-def _strip_spouse_house_and_status(body: str) -> tuple[str, str]:
-    """Oddělí úvodní číslo domu a koncové `kat./kath., věk, stav` od jména a rodičů snoubence."""
-    clean = body.strip()
+_INDEX_PERSON_META_START_RE = re.compile(
+    r"^(?:(?:ř(?:\.|ím\.?[- ]?)?)?(?:kat(?:\.|\b)|kath(?:\.|\b)|katol(?:\.|[íi]k\w*|[íi]č\w*|ick\w*|\b)|římskokat(?:\.|ol\w*|\b))"
+    r"|ev(?:\.|\b)|evang(?:\.|el\w*|\b)|izrael(?:\.|it\w*|\b)|žid(?:\.|ov\w*|\b)|bez\s+vyzn(?:\.|ání|\b)"
+    r"|všichni\s+katol\w*"
+    r"|nar(?:\.|\b)|narozen[aáýéí]?\b|geb(?:\.\s*(?:am\b|den\b|\d)|\s+(?:am\b|den\b|\d))|pokřt(?:\.\s*\d|ěn[aá]?\s+\d)|get\.\s*\d"
+    r"|sezdán\w*|oddán\w*|copul(?:\.|at\w*|\b)|zemř\.|gest(?:\.\s*\d|\s+\d)"
+    r"|věk\b|\d+\s*(?:let|r\.?|J\.?|rok\w*|měs\.?)|alt(?:\s*[:.]?\s*\d)"
+    r"|(?:svob\.|svobodn\w*|ženat\w*|vdan\w*|vdov\w*|ledig\b|verh\.|verw\.)(?!\s+(?:syn|dcer|Sohn|Tocht|po\b))"
+    r"|(?:manž\.|nemanž\.|manželsk\w*|nemanželsk\w*|ehelich\b|unehelich\b)(?!\s+(?:syn|dcer|Sohn|Tocht))"
+    r"|confirm\w*|přípis\b|pozn\.)",
+    re.I,
+)
+_INDEX_PERSON_TRAILING_SENTENCE_RE = re.compile(
+    r"(?<=[.\?!])\s+((?:Sezdán\w*|Oddán\w*|Copul\w*|Zemř\w*|Všichni\s+katol\w*|Confirm\w*|Nar\.\s*\d|Geb\.\s*\d).*)$",
+    re.I,
+)
+_INDEX_PERSON_TRAILING_DASH_RE = re.compile(
+    r"\s+[–—-]\s+((?:kat(?:\.|\b)|kath(?:\.|\b)|katol(?:\.|\b)|ev(?:\.|\b)|izrael(?:\.|\b)"
+    r"|nar(?:\.|\b)|narozen[aáýéí]?\b|geb\.\s*(?:am\b|den\b|\d)|sezdán\w*|oddán\w*|copul(?:\.|\b)|zemř\.|věk\b"
+    r"|svob(?:\.|\b)|svobodn\w*|ledig\b).*)$",
+    re.I,
+)
+_INDEX_BARE_HOUSE_RE = re.compile(
+    r"^(?:(?:[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž.\s-]{1,28}\s+)?"
+    r"(?:Č\.\s*d\.?|čp\.?|čís\.?|č\.|Haus[-\s]*Nro?\.?|Nro?\.?)\s*\d+[a-z]?(?:\s*\(\?\))?"
+    r"|\d+[a-z]?(?:\s*\(\?\))?)$",
+    re.I,
+)
+_INDEX_LEADING_HOUSE_RE = re.compile(
+    r"^((?:(?:[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž.\s-]{1,28}\s+)?"
+    r"(?:Č\.\s*d\.?|čp\.?|čís\.?|č\.|Haus[-\s]*Nro?\.?|Nro?\.?)\s*\d+[a-z]?(?:\s*\(\?\))?))\s*(?:[;,]|\s+[–—-]\s+)\s*(.+)$",
+    re.I,
+)
+_INDEX_SEPARATE_SCAN_LABEL_RE = re.compile(r"\b(?:na\s+)?sn(?:ímku|\.)?\s*(\d+)\b", re.I)
+
+
+def _clean_index_person_role_body(body: str) -> tuple[str, str]:
+    """Vyčistí popis osoby pro `osoby` v `matriky-index`: přesune čp., náboženství, data a stav do `ostatni` a odstraní vnitřní středníky."""
+    clean = (body or "").strip()
     extras: list[str] = []
-    if m := re.match(r"^((?:Č\.\s*d\.?|čp\.?|Haus[-\s]*Nro?\.?)\s*\d+[a-z]?)\s*[;,]?\s*(.+)$", clean, re.I):
+    if not clean:
+        return "", ""
+
+    # 1) Tabulkové sloupce oddělené `|` (včetně případného úvodního čísla domu `16 | Kateřina ... | kat. | 22 | svob.`)
+    if "|" in clean:
+        pipe_parts = [p.strip() for p in clean.split("|") if p.strip()]
+        if len(pipe_parts) >= 2 and _INDEX_BARE_HOUSE_RE.fullmatch(pipe_parts[0]):
+            extras.append(pipe_parts.pop(0))
+        clean = pipe_parts[0] if pipe_parts else ""
+        if len(pipe_parts) > 1:
+            extras.extend(pipe_parts[1:])
+
+    # 2) Úvodní adresa / číslo domu ("Spálov č. 65; ...", "Nr. 10; ...", "Bukov čís. 41 (?) – ...")
+    if m := _INDEX_LEADING_HOUSE_RE.match(clean):
         extras.append(m.group(1).strip())
         clean = m.group(2).strip()
-    if m := re.match(r"^(.+?);\s*((?:kat\.?|kath\.?|ev\.?|izrael\.?)\b.*)$", clean, re.I):
-        clean = m.group(1).strip()
-        extras.append(m.group(2).strip())
-    return clean, ", ".join(extras)
+
+    # 3) Koncové části za `;` s náboženstvím, datem narození, sňatkem či stavem
+    if ";" in clean:
+        semi_parts = [p.strip() for p in clean.split(";") if p.strip()]
+        kept: list[str] = []
+        moved: list[str] = []
+        moving = False
+        for idx, part in enumerate(semi_parts):
+            if idx > 0 and (moving or _INDEX_PERSON_META_START_RE.match(part)):
+                moving = True
+                moved.append(part)
+            else:
+                kept.append(part)
+        if moved:
+            extras.append(", ".join(moved))
+        clean = ", ".join(kept)
+
+    # 4) Koncové dodatky za pomlčkou ("– nar. 10/3 1873", "– nar. 9/5 1878. Sezdáni byli 19/9 1899.", "– kath., ...")
+    if m := _INDEX_PERSON_TRAILING_DASH_RE.search(clean):
+        extras.append(m.group(1).strip())
+        clean = clean[: m.start()].strip()
+
+    # 5) Samostatná závěrečná věta o sňatku / náboženství / úmrtí (". Sezdáni byli 19/9 1899.", ". Všichni katolíci.")
+    if m := _INDEX_PERSON_TRAILING_SENTENCE_RE.search(clean):
+        extras.append(m.group(1).strip())
+        clean = clean[: m.start()].strip()
+
+    # 6) Finální pojistka: uvnitř jedné role v `osoby` nesmí zůstat žádný středník (ten odděluje pouze role)
+    clean = re.sub(r"\s*;\s*", ", ", clean).strip(" ,;–—-")
+    extra_str = ", ".join(re.sub(r"\s*;\s*", ", ", x).strip(" ,;") for x in extras if x.strip())
+    return clean, extra_str
 
 
-def _extract_index_osoby_and_ostatni(
+def _strip_spouse_house_and_status(body: str) -> tuple[str, str]:
+    """Zpětně kompatibilní alias pro `_clean_index_person_role_body`."""
+    return _clean_index_person_role_body(body)
+
+
+def _rewrite_scan_in_url(url: str, old_scan: int | None, new_scan: int, vol_url: str) -> str:
+    """Přenastaví číslo snímku v odkazu na knihu (pokud je v URL obsaženo), jinak vrátí URL svazku."""
+    u = _clean_portal_url(url)
+    if not u:
+        return _clean_portal_url(vol_url)
+    parts = urlsplit(u)
+    q = parse_qsl(parts.query, keep_blank_values=True)
+    updated_q: list[tuple[str, str]] = []
+    changed = False
+    for k, v in q:
+        if k.lower() in ("scan", "page", "imagenumberseparate") and (old_scan is None or v == str(old_scan)):
+            updated_q.append((k, str(new_scan)))
+            changed = True
+        else:
+            updated_q.append((k, v))
+    if changed:
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(updated_q), parts.fragment))
+    if old_scan is not None and re.search(rf"/{old_scan}(?:$|/)", parts.path):
+        new_path = re.sub(rf"/{old_scan}(?=$|/)", f"/{new_scan}", parts.path, count=1)
+        return urlunsplit((parts.scheme, parts.netloc, new_path, parts.query, parts.fragment))
+    return _clean_portal_url(vol_url) or u
+
+
+def _extract_attachment_osoby(body: str) -> str:
+    """Z vloženého farního lístku (např. `A oo B 23. 11. 1897 ...`) vytáhne čistá jména bez dat a středníků uvnitř rolí."""
+    first_seg = body.split("|", 1)[0].strip()
+    if m := re.match(
+        r"^([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^|;,\d]{2,50}?)\s+(?:oo|∞|×)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^|;,\d]{2,50}?)(?:\s+\d|$)",
+        first_seg,
+    ):
+        a = re.sub(r"\s*;\s*", ", ", m.group(1).strip(" ,;-–"))
+        b = re.sub(r"\s*;\s*", ", ", m.group(2).strip(" ,;-–"))
+        if a and b:
+            return f"{a}; {b}"
+    return ""
+
+
+def _extract_index_entry_and_attachments(
     orig_text: str,
     record_type: str,
+    scan_index: int | None,
     fallback_persons_json: str | None,
     fallback_text: str,
     place_names: list[str] | None,
-) -> tuple[str, str]:
-    """Vytáhne pro `matriky-index` strukturované `osoby` v původním znění zápisu a kompletní neuseknuté `ostatni`."""
+) -> tuple[str, str, list[dict[str, Any]]]:
+    """Vytáhne `osoby`, neuseknuté `ostatni` a případné přílohy na jiných snímcích (např. farní lístek -> vlastní řádek `J`)."""
     raw = (orig_text or "").strip()
+    attachments: list[dict[str, Any]] = []
     if raw:
         sections: list[tuple[str, str]] = []
         for raw_line in raw.splitlines():
@@ -657,8 +777,23 @@ def _extract_index_osoby_and_ostatni(
         has_structured_main_person = False
 
         for lbl, body in sections:
+            # Sekce výslovně patřící k jinému snímku (např. `[Farní lístek na sn. 167]`) -> samostatný řádek typu `J`
+            if lbl and body:
+                if ms := _INDEX_SEPARATE_SCAN_LABEL_RE.search(lbl):
+                    att_scan = int(ms.group(1))
+                    if att_scan >= 1 and (scan_index is None or att_scan != int(scan_index)):
+                        clean_lbl = _INDEX_SEPARATE_SCAN_LABEL_RE.sub("", lbl).strip(" ,;:-–") or lbl
+                        attachments.append(
+                            {
+                                "scan_index": att_scan,
+                                "osoby": _clean_public_text(_extract_attachment_osoby(body)),
+                                "ostatni": _clean_public_text(f"{clean_lbl}: {body}"),
+                            }
+                        )
+                        continue
+
             nl = normalize_ascii(lbl)
-            if nl in ("jmeno", "krtenec", "jmeno krtence", "dite", "name des kindes"):
+            if nl in ("jmeno", "krtenec", "jmeno krtence", "jmeno pokrtence", "dite", "jmeno ditete", "name des kindes"):
                 child_raw = body
                 edge_note = ""
                 if ";" in child_raw:
@@ -667,41 +802,70 @@ def _extract_index_osoby_and_ostatni(
                     child_name, status_part = m.group(1).strip(), m.group(2).strip()
                 else:
                     child_name, status_part = child_raw.strip(), ""
-                if child_name:
-                    role_buckets.setdefault("dítě", []).append(child_name)
-                rem = "; ".join(p for p in (status_part, edge_note) if p)
+                child_clean, child_extra = _clean_index_person_role_body(child_name)
+                if child_clean:
+                    role_buckets.setdefault("dítě", []).append(child_clean)
+                rem = "; ".join(p for p in (child_extra, status_part, edge_note) if p)
                 if rem:
                     ostatni_parts.append(rem)
-            elif nl in ("otec", "vater"):
+            elif nl in ("otec", "vater", "des vaters", "aeltern - vater", "des vaters name, stand und filiation"):
                 has_structured_main_person = True
-                if body:
-                    role_buckets.setdefault("otec", []).append(body)
-            elif nl in ("matka", "mutter"):
+                clean_p, extra_p = _clean_index_person_role_body(body)
+                if clean_p:
+                    role_buckets.setdefault("otec", []).append(clean_p)
+                if extra_p:
+                    ostatni_parts.append(f"otec: {extra_p}")
+            elif nl in ("matka", "mutter", "der mutter", "aeltern - mutter", "der mutter name, stand und filiation"):
                 has_structured_main_person = True
-                if body:
-                    role_buckets.setdefault("matka", []).append(body)
-            elif nl in ("zenich", "brautigam", "brautigamm"):
+                clean_p, extra_p = _clean_index_person_role_body(body)
+                if clean_p:
+                    role_buckets.setdefault("matka", []).append(clean_p)
+                if extra_p:
+                    ostatni_parts.append(f"matka: {extra_p}")
+            elif (
+                nl in ("zenich", "brautigam", "brautigamm")
+                or (nl.startswith(("zenich - ", "brautigam - ", "brautigam – ")) and "cislo" not in nl and "haus" not in nl)
+            ):
                 has_structured_main_person = True
-                clean_p, extra_p = _strip_spouse_house_and_status(body)
+                clean_p, extra_p = _clean_index_person_role_body(body)
                 if clean_p:
                     role_buckets.setdefault("ženich", []).append(clean_p)
                 if extra_p:
                     ostatni_parts.append(f"ženich: {extra_p}")
-            elif nl in ("nevesta", "braut"):
+            elif (
+                nl in ("nevesta", "braut")
+                or (nl.startswith(("nevesta - ", "braut - ", "braut – ")) and "cislo" not in nl and "haus" not in nl)
+            ):
                 has_structured_main_person = True
-                clean_p, extra_p = _strip_spouse_house_and_status(body)
+                clean_p, extra_p = _clean_index_person_role_body(body)
                 if clean_p:
                     role_buckets.setdefault("nevěsta", []).append(clean_p)
                 if extra_p:
                     ostatni_parts.append(f"nevěsta: {extra_p}")
-            elif nl in ("jmeno zemreleho", "jmeno zemrele", "zemrely", "zemrela", "verstorbener", "verstorbene"):
+            elif nl in (
+                "jmeno zemreleho",
+                "jmeno zemrele",
+                "jmeno a stav zemreleho",
+                "jmeno a stav zemrele",
+                "zemrely",
+                "zemrela",
+                "verstorbener",
+                "verstorbene",
+            ):
                 has_structured_main_person = True
-                if body:
-                    role_buckets.setdefault("zemřelý", []).append(body)
+                clean_p, extra_p = _clean_index_person_role_body(body)
+                if clean_p:
+                    role_buckets.setdefault("zemřelý", []).append(clean_p)
+                if extra_p:
+                    ostatni_parts.append(f"zemřelý: {extra_p}")
             elif nl in ("manzel", "manzelka", "ehemann", "ehefrau"):
                 has_structured_main_person = True
-                if body:
-                    role_buckets.setdefault(lbl.lower(), []).append(body)
+                clean_p, extra_p = _clean_index_person_role_body(body)
+                role_lbl = lbl.lower()
+                if clean_p:
+                    role_buckets.setdefault(role_lbl, []).append(clean_p)
+                if extra_p:
+                    ostatni_parts.append(f"{role_lbl}: {extra_p}")
             else:
                 # Pokud u křtu není samostatné [Jméno], zkus vytáhnout jméno dítěte z hlavičky (za číslem domu)
                 if record_type == "N" and "dítě" not in role_buckets and body:
@@ -711,8 +875,9 @@ def _extract_index_osoby_and_ostatni(
                         re.I,
                     ):
                         ch_cand = re.split(r"\s+[–—-]\s+", m_ch.group(1).strip(), maxsplit=1)[0].strip()
-                        if ch_cand:
-                            role_buckets.setdefault("dítě", []).append(ch_cand)
+                        ch_clean, _ = _clean_index_person_role_body(ch_cand)
+                        if ch_clean:
+                            role_buckets.setdefault("dítě", []).append(ch_clean)
                 part = f"[{lbl}] {body}".strip() if lbl else body
                 if part:
                     ostatni_parts.append(part)
@@ -729,15 +894,35 @@ def _extract_index_osoby_and_ostatni(
             return (
                 _clean_public_text("; ".join(osoby_items)),
                 _clean_public_text("; ".join(ostatni_parts)),
+                attachments,
             )
 
         orig_flat = re.sub(r"\s*\r?\n\s*", "; ", raw)
         osoby_str = _clean_public_text(_format_persons_for_index(fallback_persons_json, place_names=place_names))
-        return osoby_str, _clean_public_text(orig_flat)
+        return osoby_str, _clean_public_text(orig_flat), attachments
 
     osoby_str = _clean_public_text(_format_persons_for_index(fallback_persons_json, place_names=place_names))
     fallback_clean = _clean_public_text(_strip_genealogy_ids(fallback_text))
-    return osoby_str, fallback_clean
+    return osoby_str, fallback_clean, attachments
+
+
+def _extract_index_osoby_and_ostatni(
+    orig_text: str,
+    record_type: str,
+    fallback_persons_json: str | None,
+    fallback_text: str,
+    place_names: list[str] | None,
+) -> tuple[str, str]:
+    """Vytáhne pro `matriky-index` strukturované `osoby` v původním znění zápisu a kompletní neuseknuté `ostatni`."""
+    osoby_str, ostatni_str, _atts = _extract_index_entry_and_attachments(
+        orig_text,
+        record_type,
+        None,
+        fallback_persons_json,
+        fallback_text,
+        place_names,
+    )
+    return osoby_str, ostatni_str
 
 
 def export_upstream_sdileni(
@@ -954,7 +1139,8 @@ def export_upstream_sdileni(
         target_root = index_dir / idx_arch if idx_arch else index_ext_dir / arch
         kniha_id = _resolve_index_book_id(idx_arch or arch, pid, vol)
 
-        tsv_lines = ["\t".join(["snimek", "datum", "typ", "obec", "osoby", "ostatni", "jistota", "cetl", "odkaz"])]
+        tsv_header = "\t".join(["snimek", "datum", "typ", "obec", "osoby", "ostatni", "jistota", "cetl", "odkaz"])
+        tsv_entries_sortable: list[tuple[int, int, str]] = []
         seen_tsv_keys: set[tuple[str, str, str, str, str]] = set()
         book_rows = 0
         max_entry_scan = 0
@@ -1000,9 +1186,11 @@ def export_upstream_sdileni(
                 obec = ""
 
             all_place_names = [*places, *([sett] if sett else [])]
-            osoby_str, ostatni_str = _extract_index_osoby_and_ostatni(
+            scan_int = int(e["scan_index"]) if str(e["scan_index"]).strip().isdigit() else None
+            osoby_str, ostatni_str, attachments = _extract_index_entry_and_attachments(
                 str(e.get("merged_orig") or ""),
                 typ,
+                scan_int,
                 e.get("persons_json"),
                 e.get("merged_cs") or e.get("merged_summary") or "",
                 all_place_names,
@@ -1036,33 +1224,64 @@ def export_upstream_sdileni(
                 )
 
             row_key = (snimek_str, datum, typ, osoby_str, cetl)
-            if row_key in seen_tsv_keys:
-                continue
-            seen_tsv_keys.add(row_key)
+            if row_key not in seen_tsv_keys:
+                seen_tsv_keys.add(row_key)
 
-            check_text = f"{osoby_str} {ostatni_str}"
-            if m := _INDEX_VYKLAD_RE.search(check_text):
-                review_warnings.append(f"{idx_arch or arch}/{kniha_id} sn.{snimek_str}: výkladové slovo „{m[0]}“")
-            if m := _INDEX_ODKAZ_ZAPIS_RE.search(check_text):
-                review_warnings.append(f"{idx_arch or arch}/{kniha_id} sn.{snimek_str}: odkaz na jiný zápis „{m[0]}“")
+                check_text = f"{osoby_str} {ostatni_str}"
+                if m := _INDEX_VYKLAD_RE.search(check_text):
+                    review_warnings.append(f"{idx_arch or arch}/{kniha_id} sn.{snimek_str}: výkladové slovo „{m[0]}“")
+                if m := _INDEX_ODKAZ_ZAPIS_RE.search(check_text):
+                    review_warnings.append(f"{idx_arch or arch}/{kniha_id} sn.{snimek_str}: odkaz na jiný zápis „{m[0]}“")
 
-            vals = [
-                snimek_str,
-                datum,
-                typ,
-                obec,
-                osoby_str,
-                ostatni_str,
-                jistota,
-                cetl,
-                _clean_portal_url(_clean_public_text(e.get("permalink")) or vol_url),
-            ]
-            tsv_lines.append("\t".join(re.sub(r"[\t\r\n]+", " ", v) for v in vals))
-            book_rows += 1
-            max_entry_scan = max(max_entry_scan, int(e["scan_index"]))
+                entry_url = _clean_portal_url(_clean_public_text(e.get("permalink")) or vol_url)
+                vals = [
+                    snimek_str,
+                    datum,
+                    typ,
+                    obec,
+                    osoby_str,
+                    ostatni_str,
+                    jistota,
+                    cetl,
+                    entry_url,
+                ]
+                tsv_entries_sortable.append(
+                    (scan_int if scan_int is not None else 999999, book_rows, "\t".join(re.sub(r"[\t\r\n]+", " ", v) for v in vals))
+                )
+                book_rows += 1
+                max_entry_scan = max(max_entry_scan, int(e["scan_index"]))
+
+                # Samostatné řádky typu `J` pro přílohy/farní lístky na vlastním snímku
+                for att in attachments:
+                    att_scan = int(att["scan_index"])
+                    att_sn_str = str(att_scan)
+                    att_key = (att_sn_str, "", "J", att["osoby"], cetl)
+                    if att_key in seen_tsv_keys:
+                        continue
+                    seen_tsv_keys.add(att_key)
+                    att_url = _rewrite_scan_in_url(entry_url, scan_int, att_scan, vol_url)
+                    att_vals = [
+                        att_sn_str,
+                        "",
+                        "J",
+                        "",
+                        att["osoby"],
+                        att["ostatni"],
+                        jistota,
+                        cetl,
+                        att_url,
+                    ]
+                    tsv_entries_sortable.append(
+                        (att_scan, book_rows, "\t".join(re.sub(r"[\t\r\n]+", " ", v) for v in att_vals))
+                    )
+                    book_rows += 1
+                    max_entry_scan = max(max_entry_scan, att_scan)
 
         if book_rows == 0:
             continue
+
+        tsv_entries_sortable.sort(key=lambda item: (item[0], item[1]))
+        tsv_lines = [tsv_header, *(item[2] for item in tsv_entries_sortable)]
 
         book_dir = target_root / _safe_fs_name(kniha_id)
         book_dir.mkdir(parents=True, exist_ok=True)
@@ -1169,9 +1388,11 @@ def build_matriky_index_tsv_rows(
 
         vol_places = [str(p).strip() for p in json.loads(e.get("places_json") or "[]") if _is_valid_place_name(p)]
         all_place_names = [*vol_places, *([sett] if sett else [])]
-        osoby_str, ostatni_str = _extract_index_osoby_and_ostatni(
+        scan_int = int(e["scan_index"]) if str(e["scan_index"]).strip().isdigit() else None
+        osoby_str, ostatni_str, attachments = _extract_index_entry_and_attachments(
             str(e.get("merged_orig") or ""),
             typ,
+            scan_int,
             e.get("persons_json"),
             e.get("merged_cs") or e.get("merged_summary") or "",
             all_place_names,
@@ -1195,6 +1416,7 @@ def build_matriky_index_tsv_rows(
             reader_name="",
             default_model_effort="",
         )
+        entry_url = _clean_portal_url(_clean_public_text(e.get("permalink")) or vol_url)
         vals = [
             snimek_str,
             datum,
@@ -1204,17 +1426,40 @@ def build_matriky_index_tsv_rows(
             ostatni_str,
             jistota,
             cetl,
-            _clean_portal_url(_clean_public_text(e.get("permalink")) or vol_url),
+            entry_url,
         ]
         line = "\t".join(re.sub(r"[\t\r\n]+", " ", v) for v in vals)
+        book_path = f"knihy/{idx_arch}/{_safe_fs_name(kniha_id)}/precteno.tsv"
         out.append(
             {
-                "book_path": f"knihy/{idx_arch}/{_safe_fs_name(kniha_id)}/precteno.tsv",
+                "book_path": book_path,
                 "entry_uid": e["entry_uid"],
                 "cetl": cetl,
                 "line": line,
             }
         )
+        for att in attachments:
+            att_scan = int(att["scan_index"])
+            att_url = _rewrite_scan_in_url(entry_url, scan_int, att_scan, vol_url)
+            att_vals = [
+                str(att_scan),
+                "",
+                "J",
+                "",
+                att["osoby"],
+                att["ostatni"],
+                jistota,
+                cetl,
+                att_url,
+            ]
+            out.append(
+                {
+                    "book_path": book_path,
+                    "entry_uid": f"{e['entry_uid']}#sn{att_scan}",
+                    "cetl": cetl,
+                    "line": "\t".join(re.sub(r"[\t\r\n]+", " ", v) for v in att_vals),
+                }
+            )
     return out
 
 
@@ -1322,6 +1567,11 @@ def validate_upstream_export(out_dir: str | Path, *, reference_year: int | None 
                     errors.append(f"{rel_d}/precteno.tsv:{idx_row}: neplatné datum {datum}")
                 if _INDEX_OBEC_OSOBY_RE.match(obec):
                     errors.append(f"{rel_d}/precteno.tsv:{idx_row}: obec obsahuje osoby")
+                for seg in (s.strip() for s in osoby.split(";") if s.strip()):
+                    if not _INDEX_OBEC_OSOBY_RE.match(seg) and _INDEX_PERSON_META_START_RE.match(seg):
+                        errors.append(
+                            f"{rel_d}/precteno.tsv:{idx_row}: sloupec osoby obsahuje samostatnou položku s náboženstvím/datem („{seg[:40]}“)"
+                        )
                 if not jistota.startswith(("vysoká", "střední", "nízká")):
                     errors.append(f"{rel_d}/precteno.tsv:{idx_row}: neplatná jistota {jistota}")
                 if not cetl.strip():

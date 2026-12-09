@@ -22,9 +22,10 @@ python -X utf8 -m unittest discover -s tests -v
    - Ukázky a sdílené přepisové vrstvy (`czarch-commons`) jsou poskytovány pod licencí **CC0-1.0**.
 5. **Korektní geografické názvosloví:** U sledovaných ukázkových obcí dodržujte historicky správný zápis **Dlouhomilov**, **Medelské**, **Benkov** a **České Petrovice**.
 
-## Jak poslat přepisy přes Pull Request (`czarch/czarch-data`)
+## Jak poslat přepisy přes Pull Request (`czarch/czarch-data` a upstream repozitáře)
 
-Veřejné přepisy (`CC0-1.0`) se ukládají v datovém repozitáři **[`github.com/czarch/czarch-data`](https://github.com/czarch/czarch-data)** výhradně podle archivního původu ve struktuře `<archiv>/<typ>/<lokace>/<svazek>__<hash>.jsonl` (bez jmen rodokmenů):
+* **Matriční přepisy (`matriky`)** posílejte přes `python -X utf8 czarch.py export-upstream --validate` přímo do **[`pe-pan/matriky-index`](https://github.com/pe-pan/matriky-index)** a **navigační body (`T0`)** do **[`ondrnovy/mapa-matrik`](https://github.com/ondrnovy/mapa-matrik)** (v `data_local/projects.json` nastavte `"excluded_data_repo_types": ["matriky"]` a sekci `"upstream_export"`).
+* **Nematriční archiválie (`scitani`, `gruntovni`, `katastr`, `kroniky`, `ostatni`, licence `CC0-1.0`)** se ukládají v datovém repozitáři **[`github.com/czarch/czarch-data`](https://github.com/czarch/czarch-data)** výhradně podle archivního původu ve struktuře `<archiv>/<typ>/<lokace>/<svazek>__<hash>.jsonl` (bez jmen rodokmenů):
 
 1. V lokálním `data_local/projects.json` nastavte své projekty a cestu `"data_repo"` ke klonu `czarch-data`.
 2. Vygenerujte a zvalidujte archivní strom (`Privacy Gate`, anonymní zdrojové tokeny `src-<hash>`):

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from czarch.adapters import ingest_vzoha_project
-from czarch.config import export_configured_contributions
+from czarch.config import export_configured_contributions, resolve_upstream_export_options, sync_all_on_db
 from czarch.contributions import export_contribution, import_contributions, validate_contributions
 from czarch.db import CzarchDB
 from czarch.exporters import export_rocrate, validate_rocrate
@@ -347,6 +347,118 @@ class TestAutomationAndRocrate(unittest.TestCase):
             self.assertFalse(val_bad["ok"])
             self.assertTrue(any("neodpovídá archivu" in e for e in val_bad["errors"]))
             self.assertTrue(any("Neznámý typ pramene" in e for e in val_bad["errors"]))
+
+    def test_excluded_data_repo_types_and_upstream_defaults(self) -> None:
+        """Ověří `excluded_data_repo_types: ["matriky"]` (vyřazení matrik z czarch-data a vyčištění starých souborů) a výchozí `upstream_export`."""
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            db = CzarchDB(t / "split.db")
+            try:
+                v_mat = db.resolve_or_register_volume(
+                    url="https://ebadatelna.soapraha.cz/d/4443/226",
+                    svazek_text="Buštěhrad 17, O 1889–1920",
+                    signature="Buštěhrad 17, O 1889–1920",
+                )
+                s_mat = db.upsert_scan(volume_uid=v_mat, scan_index=226, permalink="https://ebadatelna.soapraha.cz/d/4443/226")
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_mat,
+                        "scan_uid": s_mat,
+                        "scan_index": 226,
+                        "source_project": "RodokmenA",
+                        "source_adapter": "sarson",
+                        "source_record_key": "m_1",
+                        "model_id": "claude/rodokmen-skill",
+                        "record_type": "O",
+                        "event_date_iso": "1918-05-12",
+                        "event_year": 1918,
+                        "settlement": "Buštěhrad",
+                        "orig_text": "[Ženich] František Lapáček\n[Nevěsta] Marie Koulová",
+                        "permalink": "https://ebadatelna.soapraha.cz/d/4443/226",
+                        "is_public_eligible": 1,
+                        "matriky_index_eligible": 1,
+                    }
+                )
+
+                v_sc = db.resolve_or_register_volume(
+                    url="https://digi.archives.cz/da/permalink?xid=29e3f91ac933f2f4:262ea947:14854cd873e:-7e01",
+                    svazek_text="Sčítání lidu 1921, Dlouhomilov",
+                    signature="Sčítání lidu 1921, Dlouhomilov",
+                )
+                s_sc = db.upsert_scan(
+                    volume_uid=v_sc,
+                    scan_index=12,
+                    permalink="https://digi.archives.cz/da/permalink?xid=29e3f91ac933f2f4:262ea947:14854cd873e:-7e01&scan=12",
+                )
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_sc,
+                        "scan_uid": s_sc,
+                        "scan_index": 12,
+                        "source_project": "ObecDlouhomilov",
+                        "source_adapter": "dlouhomilov",
+                        "source_record_key": "s_1",
+                        "model_id": "gemini-3.8-flash/medium",
+                        "record_type": "S",
+                        "event_date_iso": "1921-02-15",
+                        "event_year": 1921,
+                        "settlement": "Dlouhomilov",
+                        "house_number": "29",
+                        "orig_text": "Josef Dvořák, rolník, čp. 29",
+                        "permalink": "https://digi.archives.cz/da/permalink?xid=29e3f91ac933f2f4:262ea947:14854cd873e:-7e01&scan=12",
+                        "is_public_eligible": 1,
+                    }
+                )
+                recompute_consensus(db)
+
+                data_repo = t / "czarch-data"
+                old_mat = data_repo / "soa-praha" / "matriky" / "bustehrad" / "old_matrika.jsonl"
+                old_mat.parent.mkdir(parents=True, exist_ok=True)
+                old_mat.write_text("{}\n", encoding="utf-8")
+
+                cfg = {
+                    "data_repo": str(data_repo),
+                    "excluded_data_repo_types": ["matriky"],
+                    "upstream_export": {
+                        "by": "KarelBerka",
+                        "reader": "Karel Berka",
+                        "default_model": "gemini-3.8-flash/medium",
+                    },
+                    "projects": [
+                        {"name": "RodokmenA", "public_alias": "rodokmen-kb", "adapter": "sarson", "path": str(t / "neexistuje_a"), "enabled": True},
+                        {"name": "ObecDlouhomilov", "public_alias": "obec-dlouhomilov", "adapter": "dlouhomilov", "path": str(t / "neexistuje_b"), "enabled": True},
+                    ],
+                }
+                self.assertEqual(
+                    resolve_upstream_export_options(cfg),
+                    {"by": "KarelBerka", "reader": "Karel Berka", "default_model": "gemini-3.8-flash/medium"},
+                )
+
+                sync_res = sync_all_on_db(
+                    db,
+                    t / "commons",
+                    t / "exports",
+                    cfg,
+                    export_contributions=True,
+                )
+                # 1) czarch-data obsahuje pouze nematriční sčítání a stará složka soa-praha/matriky byla odstraněna
+                self.assertTrue(sync_res["contributions"]["validation"]["ok"], sync_res["contributions"]["validation"]["errors"])
+                self.assertEqual(sync_res["contributions"]["validation"]["stats"]["types"], ["scitani"])
+                self.assertEqual(sync_res["contributions"]["export"]["skipped_excluded_types"], 1)
+                self.assertFalse(old_mat.exists())
+                self.assertFalse((data_repo / "soa-praha").exists())
+                self.assertTrue((data_repo / "za-opava" / "scitani" / "dlouhomilov").is_dir())
+                manifest = json.loads((data_repo / "manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(manifest["excluded_types"], ["matriky"])
+
+                # 2) Matrika naopak vyšla do upstream exportu pro matriky-index s výchozím reader/default_model a prošla validací
+                self.assertTrue(sync_res["exports"]["upstream_validation"]["ok"], sync_res["exports"]["upstream_validation"]["errors"])
+                tsv_path = t / "exports" / "upstream_sdileni" / "matriky-index" / "knihy" / "soapraha" / "4443" / "precteno.tsv"
+                self.assertTrue(tsv_path.exists())
+                tsv_txt = tsv_path.read_text(encoding="utf-8")
+                self.assertIn("Karel Berka + gemini-3.8-flash/medium", tsv_txt)
+            finally:
+                db.close()
 
     def test_build_public_snapshot_and_pull_via_http(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

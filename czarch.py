@@ -17,7 +17,7 @@ from czarch.adapters import (
 )
 from czarch.benchmark import evaluate_benchmark_dataset, format_benchmark_markdown
 from czarch.commons import export_to_commons, import_from_commons
-from czarch.config import load_optional_alias_map, run_export_data, run_sync_all
+from czarch.config import load_optional_alias_map, load_optional_upstream_options, run_export_data, run_sync_all
 from czarch.contributions import export_contribution, import_contributions, validate_contributions
 from czarch.db import CzarchDB
 from czarch.exporters import (
@@ -83,6 +83,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ed.add_argument("--out", default=None, help="Volitelný cílový kořen datového repozitáře (výchozí data_repo z projects.json)")
     ed.add_argument("--no-ingest", action="store_true", help="Pouze vyexportuje aktuální obsah lokální DB bez nového ingestu zdrojových projektů")
     ed.add_argument("--no-clean", action="store_true", help="Nemazat staré .jsonl soubory v archivních složkách")
+    ed.add_argument("--exclude-types", nargs="*", default=None, help="Volitelný seznam typů pramenů vyřazených z czarch-data (např. matriky; 'none' filtr vypne)")
     ed.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
 
     sub.add_parser("stats", help="Vypíše souhrnné statistiky databáze czarch")
@@ -139,11 +140,12 @@ def _build_parser() -> argparse.ArgumentParser:
     ea.add_argument("--api-base", default="http://127.0.0.1:8765")
 
     eu = sub.add_parser("export-upstream", help="Export kompatibilních dat pro ondrnovy/mapa-matrik a pe-pan/matriky-index")
+    eu.add_argument("--config", default=str(DEFAULT_CONFIG), help="Volitelná cesta k projects.json pro výchozí parametry upstream_export")
     eu.add_argument("--out", default=None, help="Volitelná výstupní složka (výchozí exports/upstream_sdileni)")
     eu.add_argument("--volumes", nargs="*", default=None, help="Volitelný filtr svazků (podřetězec URI, signatury nebo URL)")
-    eu.add_argument("--by", default="czarch", help="Identifikátor přispěvatele pro mapa-matrik (`by`)")
-    eu.add_argument("--reader", default="", help="Jméno čtenáře do sloupce `cetl` v matriky-index")
-    eu.add_argument("--default-model", default="", help="Výchozí id/effort modelu pro neúplné záznamy modelu")
+    eu.add_argument("--by", default=None, help="Identifikátor přispěvatele pro mapa-matrik (`by`; výchozí z projects.json nebo 'czarch')")
+    eu.add_argument("--reader", default=None, help="Jméno čtenáře do sloupce `cetl` v matriky-index (výchozí z projects.json)")
+    eu.add_argument("--default-model", default=None, help="Výchozí id/effort modelu pro neúplné záznamy modelu (výchozí z projects.json)")
     eu.add_argument("--reference-year", type=int, default=None, help="Referenční rok pro kontrolu lhůt")
     eu.add_argument("--validate", action="store_true", help="Zkontroluje vyexportované soubory proti pravidlům upstream repozitářů")
 
@@ -263,10 +265,17 @@ def main() -> int:
         return 0
 
     if args.cmd == "export-data":
+        excl_types_arg: set[str] | None = None
+        if args.exclude_types is not None:
+            if len(args.exclude_types) == 1 and args.exclude_types[0].strip().lower() == "none":
+                excl_types_arg = set()
+            else:
+                excl_types_arg = {t.strip().lower() for t in args.exclude_types if t.strip()}
         res = run_export_data(
             args.db,
             args.config,
             contributions_dir=args.out,
+            excluded_types=excl_types_arg,
             ingest=not args.no_ingest,
             reference_year=args.reference_year,
             clean=not args.no_clean,
@@ -431,13 +440,17 @@ def main() -> int:
 
         if args.cmd == "export-upstream":
             up_out = Path(args.out) if args.out else (exports_dir / "upstream_sdileni")
+            up_opts = load_optional_upstream_options(args.config)
+            by_val = args.by if args.by is not None else (up_opts["by"] or "czarch")
+            reader_val = args.reader if args.reader is not None else up_opts["reader"]
+            model_val = args.default_model if args.default_model is not None else up_opts["default_model"]
             res = export_upstream_sdileni(
                 db,
                 up_out,
                 volume_filters=args.volumes,
-                contributor_by=args.by,
-                reader_name=args.reader,
-                default_model_effort=args.default_model,
+                contributor_by=by_val,
+                reader_name=reader_val,
+                default_model_effort=model_val,
                 reference_year=args.reference_year,
             )
             payload: dict[str, object] = {"upstream_sdileni": res, "out": str(up_out)}

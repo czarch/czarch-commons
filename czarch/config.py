@@ -27,6 +27,7 @@ from .exporters import (
     export_page_xml,
     export_upstream_sdileni,
     generate_userscript,
+    validate_upstream_export,
 )
 from .privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES
 from .quality import recompute_consensus
@@ -85,11 +86,46 @@ def resolve_contributions_dir(
     return None
 
 
+def resolve_excluded_data_repo_types(
+    cfg: dict[str, Any],
+    override: set[str] | None = None,
+) -> set[str]:
+    """Určí typy pramenů vyloučené z exportu do `czarch-data` (např. `matriky`, které patří do `pe-pan/matriky-index`)."""
+    if override is not None:
+        return {str(t).strip().lower() for t in override if str(t).strip()}
+    raw = cfg.get("excluded_data_repo_types") or []
+    return {str(t).strip().lower() for t in raw if str(t).strip()}
+
+
+def resolve_upstream_export_options(cfg: dict[str, Any]) -> dict[str, str]:
+    """Načte výchozí parametry pro `export-upstream` (`by`, `reader`, `default_model`) z `projects.json`."""
+    up = cfg.get("upstream_export") if isinstance(cfg.get("upstream_export"), dict) else {}
+    return {
+        "by": str(up.get("by") or "").strip(),
+        "reader": str(up.get("reader") or "").strip(),
+        "default_model": str(up.get("default_model") or "").strip(),
+    }
+
+
+def load_optional_upstream_options(config_path: str | Path | None) -> dict[str, str]:
+    """Bezpečně načte `upstream_export` z `projects.json`, pokud soubor existuje."""
+    if not config_path:
+        return {"by": "", "reader": "", "default_model": ""}
+    p = Path(config_path)
+    if not p.exists():
+        return {"by": "", "reader": "", "default_model": ""}
+    try:
+        return resolve_upstream_export_options(load_projects_config(p))
+    except Exception:
+        return {"by": "", "reader": "", "default_model": ""}
+
+
 def export_configured_contributions(
     db: CzarchDB,
     cfg: dict[str, Any],
     *,
     contributions_dir: str | Path | None = None,
+    excluded_types: set[str] | None = None,
     reference_year: int | None = None,
     clean: bool = True,
 ) -> dict[str, Any]:
@@ -102,6 +138,7 @@ def export_configured_contributions(
     alias_map = build_alias_map(cfg)
     raw_excl = cfg.get("excluded_export_archives")
     excluded_archives = set(raw_excl) if raw_excl is not None else set(DEFAULT_EXCLUDED_EXPORT_ARCHIVES)
+    excl_types = resolve_excluded_data_repo_types(cfg, excluded_types)
     enabled_names = {str(p.get("name") or "").strip() for p in projects if str(p.get("name") or "").strip()}
 
     exported = export_archive_tree(
@@ -109,6 +146,7 @@ def export_configured_contributions(
         target,
         alias_map=alias_map,
         excluded_archives=excluded_archives,
+        excluded_types=excl_types,
         source_projects=enabled_names or None,
         reference_year=reference_year,
         clean=clean,
@@ -255,7 +293,16 @@ def sync_all_on_db(
     csv_res = export_archive_csv(db, edir / "indexes", min_tier=min_tier, excluded_archives=excluded_archives)
     iiif_res = export_iiif_annotations(db, edir / "iiif", excluded_archives=excluded_archives)
     us_path = generate_userscript(edir / "userscript" / "czarch.user.js", api_base=api_base)
-    upstream_res = export_upstream_sdileni(db, edir / "upstream_sdileni", excluded_archives=excluded_archives)
+    up_opts = resolve_upstream_export_options(cfg)
+    upstream_res = export_upstream_sdileni(
+        db,
+        edir / "upstream_sdileni",
+        excluded_archives=excluded_archives,
+        contributor_by=up_opts["by"] or "czarch",
+        reader_name=up_opts["reader"],
+        default_model_effort=up_opts["default_model"],
+    )
+    upstream_val = validate_upstream_export(edir / "upstream_sdileni")
     htr_res = export_htr_dataset(
         db,
         edir / "htr_groundtruth",
@@ -290,6 +337,13 @@ def sync_all_on_db(
             "iiif": iiif_res,
             "userscript": str(us_path),
             "upstream": upstream_res,
+            "upstream_validation": {
+                "ok": upstream_val["ok"],
+                "mapa_checked": upstream_val["mapa_checked"],
+                "index_checked": upstream_val["index_checked"],
+                "errors": upstream_val["errors"],
+                "warnings_count": len(upstream_val["warnings"]),
+            },
             "htr": htr_res,
         },
     }
@@ -332,11 +386,12 @@ def run_export_data(
     config_path: str | Path,
     *,
     contributions_dir: str | Path | None = None,
+    excluded_types: set[str] | None = None,
     ingest: bool = True,
     reference_year: int | None = None,
     clean: bool = True,
 ) -> dict[str, Any]:
-    """Načte aktivní projekty z `projects.json` (volitelně) a vyexportuje je po archivech do `czarch-data/contributions/`."""
+    """Načte aktivní projekty z `projects.json` (volitelně) a vyexportuje je do `czarch-data` (`<archiv>/<typ>/<lokace>/`)."""
     cfg = load_projects_config(config_path)
     db = CzarchDB(db_path)
     try:
@@ -351,6 +406,9 @@ def run_export_data(
                 ref_year = p.get("reference_year", reference_year)
                 def_model = str(p.get("default_model") or p.get("model") or "").strip()
                 if not name or not path:
+                    continue
+                if adapter in ("mapa_matrik", "mapa-matrik", "matriky_index", "matriky-index"):
+                    ingested[name] = {"skipped": "read-only upstream zrcadlo se neexportuje do czarch-data"}
                     continue
                 if not Path(path).exists():
                     ingested[name] = {"skipped": f"cesta neexistuje: {path}"}
@@ -374,6 +432,7 @@ def run_export_data(
             db,
             cfg,
             contributions_dir=contributions_dir,
+            excluded_types=excluded_types,
             reference_year=reference_year,
             clean=clean,
         )

@@ -42,9 +42,13 @@ python -X utf8 <cesta-k-czarch>/czarch.py --help
   ```bash
   python -X utf8 <cesta-k-czarch>/czarch.py sync-all
   ```
-* Pro samotný rychlý export přepisů do repozitáře `czarch-data` (`<archiv>/<typ>/<lokace>/`, vč. kontroly `Privacy Gate`):
+* Pro samotný rychlý export nematričních přepisů (`scitani`, `gruntovni`, `katastr`, `kroniky`, `ostatni`) do repozitáře `czarch-data` (`<archiv>/<typ>/<lokace>/`, vč. kontroly `Privacy Gate`; matriky vyřazuje `"excluded_data_repo_types": ["matriky"]`):
   ```bash
   python -X utf8 <cesta-k-czarch>/czarch.py export-data
+  ```
+* Pro export matričních přepisů a navigačních bodů `T0` do komunitních úložišť `pe-pan/matriky-index` a `ondrnovy/mapa-matrik` (parametry `--by`, `--reader`, `--default-model` přebírá z `upstream_export` v `projects.json`):
+  ```bash
+  python -X utf8 <cesta-k-czarch>/czarch.py export-upstream --validate
   ```
 * Pro stažení nejnovějších komunitních přepisů z `czarch/czarch-data` do lokální cache:
   ```bash

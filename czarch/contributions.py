@@ -6,6 +6,7 @@ import datetime
 import hashlib
 import json
 import re
+import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -577,12 +578,28 @@ def _collect_volume_records(
     return vol_record, landmarks_out, readings_out, verifs_out, skipped_privacy, taxonomy
 
 
+def _retry_unlink_or_rmdir(fn: Any, retries: int = 8, delay: float = 0.15) -> bool:
+    """Spustí smazání souboru/složky s opakováním při přechodném zámku Dropboxu na Windows."""
+    for attempt in range(retries):
+        try:
+            fn()
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:
+            if attempt + 1 >= retries:
+                return False
+            time.sleep(delay * (attempt + 1))
+    return False
+
+
 def export_archive_tree(
     db: CzarchDB,
     out_dir: str | Path,
     *,
     alias_map: dict[str, str] | None = None,
     excluded_archives: set[str] | None = None,
+    excluded_types: set[str] | None = None,
     source_projects: set[str] | None = None,
     reference_year: int | None = None,
     clean: bool = True,
@@ -590,6 +607,7 @@ def export_archive_tree(
 ) -> dict[str, Any]:
     """Vyexportuje veřejná data přímo do stromu `<archiv>/<typ>/<lokace>/<svazek>__<hash>.jsonl` (bez jmen rodokmenů)."""
     excl = DEFAULT_EXCLUDED_EXPORT_ARCHIVES if excluded_archives is None else excluded_archives
+    excl_types = {str(t).strip().lower() for t in (excluded_types or ()) if str(t).strip()}
     root = Path(out_dir)
     root.mkdir(parents=True, exist_ok=True)
 
@@ -612,7 +630,14 @@ def export_archive_tree(
     locations_seen: set[tuple[str, str]] = set()
     types_seen: Counter[str] = Counter()
     written_files: set[Path] = set()
-    counts = {"volumes": 0, "landmarks": 0, "readings": 0, "verifications": 0, "skipped_privacy": 0}
+    counts = {
+        "volumes": 0,
+        "landmarks": 0,
+        "readings": 0,
+        "verifications": 0,
+        "skipped_privacy": 0,
+        "skipped_excluded_types": 0,
+    }
 
     for vol in vols:
         vol_record, landmarks_out, readings_out, verifs_out, skipped_priv, tax = _collect_volume_records(
@@ -634,6 +659,9 @@ def export_archive_tree(
         arch_slug = tax["archive_code"]
         loc_slug = tax["location"]
         src_type = tax["source_type"]
+        if src_type in excl_types:
+            counts["skipped_excluded_types"] += 1
+            continue
         records_for_file = [vol_record, *landmarks_out, *readings_out, *verifs_out]
         vol_slug = slugify(vol["signature"] or vol["portal_id"] or vuid.split(":")[-1])[:48]
         v_hash = hashlib.sha256(vuid.encode("utf-8")).hexdigest()[:8]
@@ -681,10 +709,7 @@ def export_archive_tree(
                 continue
             for old_jf in list(adir.rglob("*.jsonl")):
                 if old_jf.resolve() not in written_files:
-                    try:
-                        old_jf.unlink()
-                    except OSError:
-                        pass
+                    _retry_unlink_or_rmdir(old_jf.unlink)
             for sub_dir in sorted(
                 (p for p in [adir, *adir.rglob("*")] if p.is_dir()),
                 key=lambda x: len(x.parts),
@@ -692,7 +717,7 @@ def export_archive_tree(
             ):
                 try:
                     if not any(sub_dir.iterdir()):
-                        sub_dir.rmdir()
+                        _retry_unlink_or_rmdir(sub_dir.rmdir)
                 except OSError:
                     pass
 
@@ -700,7 +725,7 @@ def export_archive_tree(
     for a_val in archives_meta.values():
         a_val["types"] = dict(sorted(a_val["types"].items()))
 
-    manifest = {
+    manifest: dict[str, Any] = {
         "schema": 2,
         "layout": "archive-type-location",
         "license": "CC0-1.0",
@@ -713,8 +738,10 @@ def export_archive_tree(
         "archives": dict(sorted(archives_meta.items())),
         "files": files_meta,
     }
+    if excl_types:
+        manifest["excluded_types"] = sorted(excl_types)
     safe_write_text(root / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
-    return {
+    out_summary: dict[str, Any] = {
         "layout": "archive-type-location",
         "output_dir": str(root),
         "files": len(files_meta),
@@ -723,6 +750,9 @@ def export_archive_tree(
         "archives": dict(sorted(archives_meta.items())),
         **counts,
     }
+    if excl_types:
+        out_summary["excluded_types"] = sorted(excl_types)
+    return out_summary
 
 
 def export_contribution(

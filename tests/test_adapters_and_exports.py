@@ -25,6 +25,7 @@ from czarch.commons import export_to_commons, import_from_commons
 from czarch.contributions import export_archive_tree
 from czarch.db import CzarchDB
 from czarch.exporters import (
+    build_matriky_index_tsv_rows,
     export_alto_xml,
     export_archive_csv,
     export_htr_dataset,
@@ -1010,6 +1011,226 @@ class TestAdaptersAndExports(unittest.TestCase):
                 self.assertNotIn("Haus Nro 110", cols_o[4])
                 self.assertIn("Die Ehelizenz vom k. k. Bezirksamte zu Weißkirchen dtto 14. August 1863 Nro 171.", cols_o[5])
                 self.assertIn("Karel Berka + gemini-3.8-flash/medium", cols_o[7])
+            finally:
+                db.close()
+
+    def test_upstream_export_pr161_osoby_and_attachments(self) -> None:
+        """Ověří připomínky z PR #161 (pe-pan/matriky-index): bez náboženství/dat a středníků v `osoby` + samostatné řádky `J` pro přílohy na jiném snímku."""
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            db = CzarchDB(t / "pr161.db")
+            try:
+                v_hr = db.resolve_or_register_volume(
+                    archiv_text="ZA Opava",
+                    svazek_text="N Březová, Lesní Albrechtice 1865–1903, sign. Hr II 12",
+                    url="https://digi.archives.cz/da/permalink/be84625c-f13c-102f-8255-0050568c0263",
+                    signature="N Březová, Lesní Albrechtice 1865–1903, sign. Hr II 12",
+                    records={"N": "1865–1903"},
+                )
+                v_sp = db.resolve_or_register_volume(
+                    archiv_text="ZA Opava",
+                    svazek_text="N Spálov 1851–1883, Sv. IV",
+                    url="https://digi.archives.cz/da/permalink/be949c80-f13c-102f-8255-0050568c0263",
+                    signature="N Spálov 1851–1883, Sv. IV",
+                    records={"N": "1851–1883"},
+                )
+                v_pf = db.resolve_or_register_volume(
+                    archiv_text="SOA Plzeň",
+                    svazek_text="O Neurazy 1808–1856, Neurazy 11",
+                    url="https://www.portafontium.eu/register/soap-kt/neurazy-11",
+                    signature="O Neurazy 1808–1856, Neurazy 11",
+                    records={"O": "1808–1856"},
+                )
+
+                # 1) Hr II 12 sn. 441 (; kath.; nar. ...) a sn. 443 (– nar. ... Sezdáni byli ...)
+                s441 = db.upsert_scan(volume_uid=v_hr, scan_index=441)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_hr,
+                        "scan_uid": s441,
+                        "scan_index": 441,
+                        "source_project": "ProjA",
+                        "source_adapter": "sarson",
+                        "source_record_key": "hr_441",
+                        "model_id": "claude-opus-4-6/neuvedeno",
+                        "record_type": "N",
+                        "event_date_iso": "1901-02-22",
+                        "event_year": 1901,
+                        "settlement": "Lesní Albrechtice",
+                        "house_number": "15",
+                        "orig_text": (
+                            "[Geburtsbuch Albrechtice 1901] 1901 února 22. narozena; Haus-Nr. 15; Anna – kath.\n"
+                            "[Vater] František Vícha, sedlák v Albrechticích, syn Františka Víchy; kath.; nar. 18/8 1861\n"
+                            "[Mutter] Marie, dcera Vincence Víchy, rolníka v Albrechticích; kath.; nar. 21/3 1869\n"
+                            "[Pozn.] Sezdáni byli 23/1 1893."
+                        ),
+                        "matriky_index_eligible": 1,
+                    }
+                )
+                s443 = db.upsert_scan(volume_uid=v_hr, scan_index=443)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_hr,
+                        "scan_uid": s443,
+                        "scan_index": 443,
+                        "source_project": "ProjA",
+                        "source_adapter": "sarson",
+                        "source_record_key": "hr_443",
+                        "model_id": "claude-opus-4-6/neuvedeno",
+                        "record_type": "N",
+                        "event_date_iso": "1901-10-02",
+                        "event_year": 1901,
+                        "settlement": "Lesní Albrechtice",
+                        "house_number": "16",
+                        "orig_text": (
+                            "[Jméno] Josef – kat., muž., manž.\n"
+                            "[Otec] Josef Gebauer, sedlák v Albrechticích – nar. 10/3 1873\n"
+                            "[Matka] Marie, dcera Josefa Scholastra, sedláka v Albrechticích – nar. 9/5 1878. Sezdáni byli 19/9 1899."
+                        ),
+                        "matriky_index_eligible": 1,
+                    }
+                )
+
+                # 2) Spálov Sv. IV sn. 168 s vloženým [Farní lístek na sn. 167] -> samostatný řádek typu `J` na sn. 167 před sn. 168
+                s168 = db.upsert_scan(
+                    volume_uid=v_sp,
+                    scan_index=168,
+                    permalink="https://digi.archives.cz/da/permalink/be949c80-f13c-102f-8255-0050568c0263?scan=168",
+                )
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_sp,
+                        "scan_uid": s168,
+                        "scan_index": 168,
+                        "source_project": "ProjA",
+                        "source_adapter": "sarson",
+                        "source_record_key": "sp_168",
+                        "model_id": "claude-opus-4-6/neuvedeno",
+                        "record_type": "N",
+                        "event_date_iso": "1868-07-28",
+                        "event_year": 1868,
+                        "settlement": "Spálov",
+                        "house_number": "202",
+                        "permalink": "https://digi.archives.cz/da/permalink/be949c80-f13c-102f-8255-0050568c0263?scan=168",
+                        "orig_text": (
+                            "[N Spálov 1851–1883, Sv. IV, str. 616] 1868 července 28. narozen; číslo domovní 202; Ernest Rambossek – kat.\n"
+                            "[Otec] Ján Rambossek, domkař z Spálova\n"
+                            "[Matka] Josefa, dcera + Matěje Krála z Spálova\n"
+                            "[Farní lístek na sn. 167] Rambossek Arnošt oo Juliana Jakubec 23. 11. 1897 in Bernhau II/44 | Rambossek Arnošt * 28/VII. 1868"
+                        ),
+                        "matriky_index_eligible": 1,
+                    }
+                )
+
+                # 3) Tabulkové sloupce s číslem domu před `|` ("16 | Kateřina ... | kat. | 22 | svob.")
+                s23 = db.upsert_scan(volume_uid=v_pf, scan_index=23)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_pf,
+                        "scan_uid": s23,
+                        "scan_index": 23,
+                        "source_project": "ProjA",
+                        "source_adapter": "sarson",
+                        "source_record_key": "pf_23",
+                        "model_id": "claude-opus-4-6/neuvedeno",
+                        "record_type": "O",
+                        "event_date_iso": "1850-01-29",
+                        "event_year": 1850,
+                        "settlement": "Neurazy",
+                        "house_number": "41",
+                        "orig_text": (
+                            "[Ženich] Jakub Wítowec, syn Bartoloměge Wítowce | kat. | 36 | svob.\n"
+                            "[Nevěsta] 16 | Kateřina Dcera + Frantisska Brožjka z Neuraz N. 16 | kat. | 22 | svob."
+                        ),
+                        "matriky_index_eligible": 1,
+                    }
+                )
+
+                recompute_consensus(db)
+                out = t / "pr161_out"
+                res = export_upstream_sdileni(db, out, contributor_by="KarelBerka", reader_name="Karel Berka", reference_year=2026)
+                self.assertEqual(res["index_books"], 3)
+                self.assertEqual(res["index_rows"], 5)  # 4 hlavní + 1 příloha `J` na sn. 167
+                val = validate_upstream_export(out, reference_year=2026)
+                self.assertTrue(val["ok"], val["errors"])
+
+                # Kontrola Hr II 12 sn. 441 a 443
+                hr_lines = (out / "matriky-index" / "knihy" / "zaopava" / "be84625c" / "precteno.tsv").read_text(encoding="utf-8").splitlines()
+                c441 = hr_lines[1].split("\t")
+                self.assertEqual(
+                    c441[4],
+                    "dítě: Anna; otec: František Vícha, sedlák v Albrechticích, syn Františka Víchy; "
+                    "matka: Marie, dcera Vincence Víchy, rolníka v Albrechticích",
+                )
+                self.assertNotIn("kath.", c441[4])
+                self.assertNotIn("nar.", c441[4])
+                self.assertIn("otec: kath., nar. 18/8 1861", c441[5])
+                self.assertIn("matka: kath., nar. 21/3 1869", c441[5])
+
+                c443 = hr_lines[2].split("\t")
+                self.assertEqual(
+                    c443[4],
+                    "dítě: Josef; otec: Josef Gebauer, sedlák v Albrechticích; matka: Marie, dcera Josefa Scholastra, sedláka v Albrechticích",
+                )
+                self.assertNotIn("nar.", c443[4])
+                self.assertNotIn("Sezdáni", c443[4])
+                self.assertIn("otec: nar. 10/3 1873", c443[5])
+                self.assertIn("matka: nar. 9/5 1878. Sezdáni byli 19/9 1899.", c443[5])
+
+                # Kontrola Spálov Sv. IV: sn. 167 (typ J) řazen před sn. 168 (typ N) s přepsaným scan=167 v odkazu
+                sp_lines = (out / "matriky-index" / "knihy" / "zaopava" / "be949c80" / "precteno.tsv").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(sp_lines), 3)
+                c167 = sp_lines[1].split("\t")
+                c168 = sp_lines[2].split("\t")
+                self.assertEqual(c167[0], "167")
+                self.assertEqual(c167[1], "")
+                self.assertEqual(c167[2], "J")
+                self.assertEqual(c167[4], "Rambossek Arnošt; Juliana Jakubec")
+                self.assertTrue(c167[5].startswith("Farní lístek: Rambossek Arnošt oo Juliana Jakubec"))
+                self.assertIn("scan=167", c167[8])
+                self.assertEqual(c168[0], "168")
+                self.assertEqual(c168[2], "N")
+                self.assertNotIn("Farní lístek", c168[5])
+
+                # Ověř i `build_matriky_index_tsv_rows` (včetně přiloženého `J` řádku)
+                tsv_items = [
+                    it for it in build_matriky_index_tsv_rows(db, only_verified=False, reference_year=2026)
+                    if it["book_path"] == "knihy/zaopava/be949c80/precteno.tsv"
+                ]
+                self.assertEqual(len(tsv_items), 2)
+                self.assertTrue(any(item["line"].startswith("167\t\tJ\t") for item in tsv_items))
+
+                # Kontrola Porta fontium (úvodní `16 | Kateřina ...`)
+                pf_lines = (out / "matriky-index" / "knihy" / "portafontium" / "neurazy-11" / "precteno.tsv").read_text(encoding="utf-8").splitlines()
+                c23 = pf_lines[1].split("\t")
+                self.assertIn("nevěsta: Kateřina Dcera + Frantisska Brožjka z Neuraz N. 16", c23[4])
+                self.assertIn("nevěsta: 16, kat., 22, svob.", c23[5])
+
+                # Validátor musí odhalit pokus o samostatné `; kath.; nar. 1861` v `osoby`
+                bad_tsv = out / "matriky-index" / "knihy" / "zaopava" / "be84625c" / "precteno.tsv"
+                bad_tsv.write_text(
+                    bad_tsv.read_text(encoding="utf-8").replace("dítě: Anna;", "dítě: Anna; kath.; nar. 1861;"),
+                    encoding="utf-8",
+                )
+                val_bad = validate_upstream_export(out, reference_year=2026)
+                self.assertFalse(val_bad["ok"])
+                self.assertTrue(any("náboženstvím/datem" in e for e in val_bad["errors"]), val_bad["errors"])
+
+                # Dva starší ZAO Opava xid se stejným serverovým prefixem `29e3f91ac933f2f4:` se nesmí přepsat v jedné složce
+                from czarch.exporters.csv_index import _resolve_index_book_id
+
+                id_a = _resolve_index_book_id(
+                    "zaopava",
+                    "29e3f91ac933f2f4:-2f6a35b5:1416dd44d60:-7ef6",
+                    {"url": "https://digi.archives.cz/da/permalink?xid=29e3f91ac933f2f4:-2f6a35b5:1416dd44d60:-7ef6", "signature": "Z Spálov Sv. V"},
+                )
+                id_b = _resolve_index_book_id(
+                    "zaopava",
+                    "29e3f91ac933f2f4:-2641c770:149084a24a7:-7e8d",
+                    {"url": "https://digi.archives.cz/da/permalink?xid=29e3f91ac933f2f4:-2641c770:149084a24a7:-7e8d", "signature": "O Barnov Tom. II"},
+                )
+                self.assertNotEqual(id_a, id_b)
+                self.assertNotEqual(id_a, "29e3f91a")
             finally:
                 db.close()
 
