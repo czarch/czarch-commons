@@ -204,17 +204,18 @@ def sync_all_on_db(
         adapter = str(p.get("adapter") or "").strip().lower()
         path = str(p.get("path") or "").strip()
         ref_year = p.get("reference_year")
+        def_model = str(p.get("default_model") or p.get("model") or "").strip()
         if not name or not path:
             continue
         if not Path(path).exists():
             ingested[name] = {"skipped": f"cesta neexistuje: {path}"}
             continue
         if adapter == "sarson":
-            ingested[name] = ingest_sarson_project(db, path, project_name=name, reference_year=ref_year)
+            ingested[name] = ingest_sarson_project(db, path, project_name=name, reference_year=ref_year, default_model=def_model)
         elif adapter == "dlouhomilov":
-            ingested[name] = ingest_dlouhomilov_project(db, path, project_name=name, reference_year=ref_year)
+            ingested[name] = ingest_dlouhomilov_project(db, path, project_name=name, reference_year=ref_year, default_model=def_model)
         elif adapter in ("ceske_petrovice", "ceske-petrovice", "aron"):
-            ingested[name] = ingest_ceske_petrovice_project(db, path, project_name=name, reference_year=ref_year)
+            ingested[name] = ingest_ceske_petrovice_project(db, path, project_name=name, reference_year=ref_year, default_model=def_model)
         elif adapter == "vzoha":
             ingested[name] = ingest_vzoha_project(db, path, project_name=name, reference_year=ref_year)
         elif adapter in ("mapa_matrik", "mapa-matrik"):
@@ -347,17 +348,18 @@ def run_export_data(
                 adapter = str(p.get("adapter") or "").strip().lower()
                 path = str(p.get("path") or "").strip()
                 ref_year = p.get("reference_year", reference_year)
+                def_model = str(p.get("default_model") or p.get("model") or "").strip()
                 if not name or not path:
                     continue
                 if not Path(path).exists():
                     ingested[name] = {"skipped": f"cesta neexistuje: {path}"}
                     continue
                 if adapter == "sarson":
-                    ingested[name] = ingest_sarson_project(db, path, project_name=name, reference_year=ref_year)
+                    ingested[name] = ingest_sarson_project(db, path, project_name=name, reference_year=ref_year, default_model=def_model)
                 elif adapter == "dlouhomilov":
-                    ingested[name] = ingest_dlouhomilov_project(db, path, project_name=name, reference_year=ref_year)
+                    ingested[name] = ingest_dlouhomilov_project(db, path, project_name=name, reference_year=ref_year, default_model=def_model)
                 elif adapter in ("ceske_petrovice", "ceske-petrovice", "aron"):
-                    ingested[name] = ingest_ceske_petrovice_project(db, path, project_name=name, reference_year=ref_year)
+                    ingested[name] = ingest_ceske_petrovice_project(db, path, project_name=name, reference_year=ref_year, default_model=def_model)
                 elif adapter == "vzoha":
                     ingested[name] = ingest_vzoha_project(db, path, project_name=name, reference_year=ref_year)
                 else:

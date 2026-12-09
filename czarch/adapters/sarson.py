@@ -142,6 +142,7 @@ def ingest_sarson_project(
     project_dir: str | Path,
     project_name: str | None = None,
     reference_year: int | None = None,
+    default_model: str = "",
 ) -> dict[str, int]:
     """Načte data z projektu skillu `rodokmen` nebo `genealog` do databáze czarch."""
     root = Path(project_dir)
@@ -293,7 +294,7 @@ def ingest_sarson_project(
                 "source_project": proj,
                 "source_adapter": "sarson",
                 "source_record_key": klic,
-                "model_id": "claude/rodokmen-skill",
+                "model_id": str(z.get("model") or tr.get("model") or default_model or "claude/rodokmen-skill").strip(),
                 "read_method": read_method,
                 "record_type": rtype,
                 "event_date_raw": datum_raw,

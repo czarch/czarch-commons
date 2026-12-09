@@ -161,6 +161,7 @@ def ingest_dlouhomilov_project(
     project_dir: str | Path,
     project_name: str | None = None,
     reference_year: int | None = None,
+    default_model: str = "",
 ) -> dict[str, int]:
     """Načte obecní databázi Dlouhomilov (`data/houses.js`) a poznámky (`CHYBEJICI.md`)."""
     root = Path(project_dir)
@@ -291,7 +292,7 @@ def ingest_dlouhomilov_project(
                     "source_project": proj,
                     "source_adapter": "dlouhomilov",
                     "source_record_key": rec_key,
-                    "model_id": "dlouhomilov/census-workflow",
+                    "model_id": str(c.get("model") or default_model or "dlouhomilov/census-workflow").strip(),
                     "read_method": read_method,
                     "record_type": "S",
                     "event_date_raw": cdate_raw,
@@ -428,7 +429,7 @@ def ingest_dlouhomilov_project(
                         "source_project": proj,
                         "source_adapter": "dlouhomilov",
                         "source_record_key": rec_key,
-                        "model_id": "dlouhomilov/timeline",
+                        "model_id": str(tm.get("model") or default_model or "dlouhomilov/timeline").strip(),
                         "read_method": "timeline_summary",
                         "record_type": rtype,
                         "event_date_raw": dates_found[0] if dates_found else sub_year_txt,

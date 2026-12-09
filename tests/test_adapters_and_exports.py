@@ -11,6 +11,7 @@ import numpy as np
 from lxml import etree
 from PIL import Image, ImageDraw
 
+from czarch.adapters.common import extract_house_numbers
 from czarch.adapters import (
     ingest_ceske_petrovice_project,
     ingest_dlouhomilov_project,
@@ -843,6 +844,172 @@ class TestAdaptersAndExports(unittest.TestCase):
                 export_upstream_sdileni(db, up_verified, volume_filters=["kozlany-22"], reference_year=2026)
                 koz_tsv = (up_verified / "matriky-index" / "knihy" / "portafontium" / "kozlany-22" / "precteno.tsv").read_text(encoding="utf-8")
                 self.assertIn(", ověřil Karel Berka ", koz_tsv)
+            finally:
+                db.close()
+
+    def test_upstream_export_review_fixes(self) -> None:
+        # 1) `číslo domovní 13` musí mít přednost před `[Přípisy] ... čp. 117a`
+        spalov_218_orig = (
+            "[N Spálov 1851–1883, Sv. IV, str. 714] 1876 listopádu 22. narozena; číslo domovní 13; Juliana Jakubec – kat.\n"
+            "[Otec] František Jakubec, povětrný mlynář z Spálova, syn + Jána Jakubce z Malého Klokočova, "
+            "a manželky jeho Marianny rozené Seidler z Malého Klokočova\n"
+            "[Matka] Marianna, dcera + Ondřeje Krála z Spálova, a manželky jeho Theresie rozené Ambrož z Spálova\n"
+            "[Kmotři] Josef Strýk, rolník z Spálova; Karolina, jeho manželka\n"
+            "[Přípisy] Zemřela dne 8. srpna 1960 ve Spálově čp. 117a."
+        )
+        self.assertEqual(extract_house_numbers(spalov_218_orig), ["13", "117a"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            db = CzarchDB(t / "review.db")
+            try:
+                # 2) _infer_parish musí správně určit „Spálov“ u obou typů svazků
+                v_sp_n = db.resolve_or_register_volume(
+                    archiv_text="ZA Opava",
+                    svazek_text="N Spálov 1851–1883, Sv. IV",
+                    url="https://digi.archives.cz/da/permalink/be949c80-f13c-102f-8255-0050568c0263",
+                    signature="N Spálov 1851–1883, Sv. IV",
+                    records={"N": "1851–1883"},
+                )
+                v_sp_o = db.resolve_or_register_volume(
+                    archiv_text="ZA Opava",
+                    svazek_text="O, I-O Heltínov, Luboměř, Spálov 1845–1890, Tom. IV",
+                    url="https://digi.archives.cz/da/permalink/be949a32-f13c-102f-8255-0050568c0263",
+                    signature="O, I-O Heltínov, Luboměř, Spálov 1845–1890, Tom. IV",
+                    places=["Heltínov", "Luboměř", "Spálov"],
+                    records={"O": "1845–1890"},
+                    notes=["Farní úřad Spálov. 204 snímků."],
+                )
+                db.upsert_landmark(volume_uid=v_sp_n, scan_index=218, landmark_type="year_start", record_type="N", year_from=1876, place="Spálov")
+                db.upsert_landmark(volume_uid=v_sp_o, scan_index=49, landmark_type="year_start", record_type="O", year_from=1863, place="Spálov")
+
+                # Dlouhý zápis N (> 650 znaků) se dvěma modely v konsenzu (ověřuje neuseknuté `ostatni`, strukturované `osoby` a více modelů v `cetl`)
+                long_n_orig = (
+                    "[N Spálov 1851–1883, Sv. IV, str. 714] 1876 listopádu 22. narozena, 23. pokřtena; "
+                    "Klement Doleček, farář; číslo domovní 13; Juliana Jakubec – kat., děvče, manželské; "
+                    "babka Josefa Ondřej, číslo 141 v Spálově\n"
+                    "[Otec] František Jakubec, povětrný mlynář z Spálova, syn + Jána Jakubce, rolníka z Malého Klokočova, "
+                    "a manželky jeho Marianny rozené Seidler z Malého Klokočova\n"
+                    "[Matka] Marianna, dcera + Ondřeje Krála, výměnkáře z Spálova, "
+                    "a manželky jeho Theresie rozené Ambrož z Spálova\n"
+                    "[Kmotři] Josef Strýk, rolník z Spálova; Karolina, jeho manželka; Klement Doleček, podpisatel jmena\n"
+                    "[Přípisy] copul. cum Ernesto Rambossek am 23. 11. 1897 in Bernhau, Pf. Amt II/44. "
+                    "– Zemřela dne 8. srpna 1960 ve Spálově čp. 117a."
+                )
+                s_n = db.upsert_scan(volume_uid=v_sp_n, scan_index=218)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_sp_n,
+                        "scan_uid": s_n,
+                        "scan_index": 218,
+                        "source_project": "ProjA",
+                        "source_adapter": "sarson",
+                        "source_record_key": "sp_218_a",
+                        "model_id": "gemini-3.8-flash/medium",
+                        "record_type": "N",
+                        "event_date_iso": "1876-11-22",
+                        "event_year": 1876,
+                        "settlement": "Spálov",
+                        "house_number": "13",
+                        "orig_text": long_n_orig,
+                        "matriky_index_eligible": 1,
+                    }
+                )
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_sp_n,
+                        "scan_uid": s_n,
+                        "scan_index": 218,
+                        "source_project": "ProjB",
+                        "source_adapter": "vzoha",
+                        "source_record_key": "sp_218_b",
+                        "model_id": "claude-opus-5-5/xhigh",
+                        "record_type": "N",
+                        "event_date_iso": "1876-11-22",
+                        "event_year": 1876,
+                        "settlement": "Spálov",
+                        "house_number": "13",
+                        "orig_text": long_n_orig,
+                        "matriky_index_eligible": 1,
+                    }
+                )
+
+                # Zápis sňatku O
+                o_orig = (
+                    "[O Spálov 1845–1890, Tom. IV, Pag. 169] 1863 September 1. ten; Josef Tichý, Cooperator\n"
+                    "[Bräutigam] Haus Nro 110; Jakob Kral, Gärtler in Sponau, Sohn des + Andreas Kral, Bauers in Sponau, "
+                    "und dessen Eheweibes Theresia gebornen Ambrož in Sponau; kath., 23 J., ledig\n"
+                    "[Braut] Haus Nro 114; Karolina, Tochter des Simon Šustek, Ausgedingers in Sponau, "
+                    "und dessen Eheweibes Josefa gebornen Biskup in Laudmer; kath., 30 J., ledig\n"
+                    "[Beystaende] Josef Stryk, Bauer in Sponau; Georg Löw, Bauer in Sponau\n"
+                    "[Doklady] Die Ehelizenz vom k. k. Bezirksamte zu Weißkirchen dtto 14. August 1863 Nro 171."
+                )
+                s_o = db.upsert_scan(volume_uid=v_sp_o, scan_index=49)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_sp_o,
+                        "scan_uid": s_o,
+                        "scan_index": 49,
+                        "source_project": "ProjA",
+                        "source_adapter": "sarson",
+                        "source_record_key": "sp_49",
+                        "model_id": "claude/rodokmen-skill",
+                        "record_type": "O",
+                        "event_date_iso": "1863-09-01",
+                        "event_year": 1863,
+                        "settlement": "Spálov",
+                        "house_number": "110",
+                        "orig_text": o_orig,
+                        "matriky_index_eligible": 1,
+                    }
+                )
+
+                recompute_consensus(db)
+                out = t / "review_out"
+                res = export_upstream_sdileni(
+                    db,
+                    out,
+                    contributor_by="KarelBerka",
+                    reader_name="Karel Berka",
+                    default_model_effort="gemini-3.8-flash/medium",
+                    reference_year=2026,
+                )
+                self.assertEqual(res["index_books"], 2)
+                self.assertEqual(res["mapa_files"], 2)
+                val = validate_upstream_export(out, reference_year=2026)
+                self.assertTrue(val["ok"], val["errors"])
+
+                # Ověř kniha.yaml (farnost Spálov, obsah popisuje snimek, poznamka zmiňuje czarch)
+                ky_n = (out / "matriky-index" / "knihy" / "zaopava" / "be949c80" / "kniha.yaml").read_text(encoding="utf-8")
+                ky_o = (out / "matriky-index" / "knihy" / "zaopava" / "be949a32" / "kniha.yaml").read_text(encoding="utf-8")
+                self.assertIn('farnost: "Spálov"', ky_n)
+                self.assertIn('farnost: "Spálov"', ky_o)
+                self.assertIn("snímek = pořadové číslo skenu", ky_n)
+                self.assertIn('poznamka: "Exportováno z czarch', ky_n)
+
+                mapa_n = json.loads((out / "mapa-matrik" / "data" / "za-opava" / "be949c80-f13c-102f-8255-0050568c0263.json").read_text(encoding="utf-8"))
+                mapa_o = json.loads((out / "mapa-matrik" / "data" / "za-opava" / "be949a32-f13c-102f-8255-0050568c0263.json").read_text(encoding="utf-8"))
+                self.assertEqual(mapa_n["parish"], "Spálov")
+                self.assertEqual(mapa_o["parish"], "Spálov")
+
+                # Ověř precteno.tsv (celé ostatni bez useknutí, strukturované osoby, všechny modely v cetl)
+                tsv_n = (out / "matriky-index" / "knihy" / "zaopava" / "be949c80" / "precteno.tsv").read_text(encoding="utf-8").splitlines()
+                cols_n = tsv_n[1].split("\t")
+                self.assertEqual(cols_n[3], "Spálov 13")
+                self.assertTrue(cols_n[4].startswith("dítě: Juliana Jakubec; otec: František Jakubec"))
+                self.assertIn("; matka: Marianna, dcera + Ondřeje Krála", cols_n[4])
+                self.assertIn("Zemřela dne 8. srpna 1960 ve Spálově čp. 117a.", cols_n[5])
+                self.assertIn("Josef Strýk", cols_n[5])
+                self.assertIn("gemini-3.8-flash/medium", cols_n[7])
+                self.assertIn("claude-opus-5-5/xhigh", cols_n[7])
+
+                tsv_o = (out / "matriky-index" / "knihy" / "zaopava" / "be949a32" / "precteno.tsv").read_text(encoding="utf-8").splitlines()
+                cols_o = tsv_o[1].split("\t")
+                self.assertTrue(cols_o[4].startswith("ženich: Jakob Kral, Gärtler in Sponau"))
+                self.assertIn("; nevěsta: Karolina, Tochter des Simon Šustek", cols_o[4])
+                self.assertNotIn("Haus Nro 110", cols_o[4])
+                self.assertIn("Die Ehelizenz vom k. k. Bezirksamte zu Weißkirchen dtto 14. August 1863 Nro 171.", cols_o[5])
+                self.assertIn("Karel Berka + gemini-3.8-flash/medium", cols_o[7])
             finally:
                 db.close()
 
