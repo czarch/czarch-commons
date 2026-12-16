@@ -1231,6 +1231,45 @@ class TestAdaptersAndExports(unittest.TestCase):
                 )
                 self.assertNotEqual(id_a, id_b)
                 self.assertNotEqual(id_a, "29e3f91a")
+
+                # VČA/ARON kniha.yaml musí použít plný `title` místo krátké signatury a uvést „v ARON“ v `obsah`
+                v_vca_rich = db.resolve_or_register_volume(
+                    archiv_text="SOA Zámrsk",
+                    svazek_text="sign. 23-1",
+                    url="https://aron.vychodoceskearchivy.cz/apu/1fe9c209-25bf-47d8-99b3-22adea3d960c",
+                    signature="sign. 23-1",
+                    records={"N": "1770-4.1784"},
+                    places=["České Petrovice"],
+                )
+                db.conn.execute(
+                    "UPDATE volumes SET title = ? WHERE volume_uid = ?",
+                    ("Farní úřad České Petrovice, sign. 23-1 (1770-4.1784)", v_vca_rich),
+                )
+                s_cp = db.upsert_scan(volume_uid=v_vca_rich, scan_index=7)
+                db.upsert_reading(
+                    {
+                        "volume_uid": v_vca_rich,
+                        "scan_uid": s_cp,
+                        "scan_index": 7,
+                        "source_project": "Obec-Ceske-Petrovice",
+                        "source_adapter": "ceske_petrovice",
+                        "source_record_key": "cp_test_7",
+                        "model_id": "gemini-3.8-flash/medium",
+                        "record_type": "N",
+                        "event_date_iso": "1771-04-07",
+                        "event_year": 1771,
+                        "settlement": "České Petrovice",
+                        "house_number": "7",
+                        "orig_text": "[Datum] 1771-04-07\n[Křtěnec] Josephus\n[Otec] Hanig Josephus\n[Matka] Joanna",
+                        "matriky_index_eligible": 1,
+                    }
+                )
+                recompute_consensus(db)
+                out_vca = t / "out_vca_rich"
+                export_upstream_sdileni(db, out_vca, volume_filters=["1fe9c209"], reference_year=2026)
+                ky_vca = (out_vca / "matriky-index" / "knihy" / "vca" / "1fe9c209" / "kniha.yaml").read_text(encoding="utf-8")
+                self.assertIn('nazev: "Farní úřad České Petrovice, sign. 23-1 (1770-4.1784)"', ky_vca)
+                self.assertIn('obsah: "snímek = pořadí snímku v ARON; zatím jen jednotlivé zápisy"', ky_vca)
             finally:
                 db.close()
 

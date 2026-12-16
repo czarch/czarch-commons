@@ -613,6 +613,8 @@ def _index_obsah_for_archive(idx_arch: str) -> str:
         return "snímek = pořadové číslo skenu v prohlížeči Acta Publica; zatím jen jednotlivé zápisy"
     if idx_arch == "portafontium":
         return "snímek = pořadí snímku v prohlížeči Porta fontium; zatím jen jednotlivé zápisy"
+    if idx_arch == "vca":
+        return "snímek = pořadí snímku v ARON; zatím jen jednotlivé zápisy"
     return "snímek = pořadí snímku v prohlížeči archivu; zatím jen jednotlivé zápisy"
 
 
@@ -1286,7 +1288,18 @@ def export_upstream_sdileni(
         book_dir = target_root / _safe_fs_name(kniha_id)
         book_dir.mkdir(parents=True, exist_ok=True)
 
-        nazev = _clean_public_text(vol.get("signature") or vol.get("title") or kniha_id)
+        raw_sig = _clean_public_text(vol.get("signature"))
+        raw_title = _clean_public_text(vol.get("title"))
+        if raw_title and (
+            not raw_sig
+            or (
+                len(raw_title) > len(raw_sig)
+                and (raw_sig.lower() in raw_title.lower() or not re.search(r"\d{4}", raw_sig))
+            )
+        ):
+            nazev = raw_title
+        else:
+            nazev = raw_sig or raw_title or kniha_id
         farnost = _infer_parish(vol, places)
         roky_str = _extract_years_span([vol.get("signature") or "", vol.get("title") or ""], [])
         if not roky_str and entry_years:
