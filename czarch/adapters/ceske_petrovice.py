@@ -373,6 +373,13 @@ def ingest_ceske_petrovice_project(
     # 2) T0 body z research_log.md
     stats["landmarks"] += _ingest_research_log_cp(db, data_dir / "research_log.md", sign_to_vol, census_to_vol, proj)
 
+    def _scrub_public_note(raw: str | None) -> str:
+        s = str(raw or "").strip()
+        if not s:
+            return ""
+        s = re.sub(r"\s*\(?\bneverejne/[^\s)\]]+\)?", "", s, flags=re.I)
+        return re.sub(r"\s{2,}", " ", s).strip()
+
     def _emit_reading(
         *,
         vol_uid: str,
@@ -391,12 +398,17 @@ def ingest_ceske_petrovice_project(
         preview_path: str = "",
         row_boxes: list[dict[str, Any]] | None = None,
         read_method: str = "aron_structured_extract",
+        source_status: str = "doc",
+        extra_uflags: list[str] | None = None,
+        settlement: str = SETTLEMENT_CP,
     ) -> None:
+        st_norm = (source_status or "doc").strip() or "doc"
+        sett = settlement or SETTLEMENT_CP
         priv = evaluate_public_eligibility(
             record_type,
             event_year,
             url=vol_url,
-            source_status="doc",
+            source_status=st_norm,
             archiv_text=ARCHIVE_TEXT_CP,
             svazek_text=title,
             reference_year=reference_year,
@@ -406,14 +418,17 @@ def ingest_ceske_petrovice_project(
             orig_text=orig_text,
             cs_text=summary_text,
             summary_text=summary_text,
-            source_status="doc",
+            source_status=st_norm,
             has_crop_box=False,
-            settlement=SETTLEMENT_CP,
+            settlement=sett,
             read_method=read_method,
             record_type=record_type,
             event_year=event_year,
             persons=persons,
         )
+        for fl in extra_uflags or ():
+            if fl and fl not in uflags:
+                uflags.append(fl)
         db.upsert_reading(
             {
                 "volume_uid": vol_uid,
@@ -428,7 +443,7 @@ def ingest_ceske_petrovice_project(
                 "event_date_raw": date_raw,
                 "event_date_iso": date_iso,
                 "event_year": event_year,
-                "settlement": SETTLEMENT_CP,
+                "settlement": sett,
                 "house_number": house_number,
                 "title": title,
                 "orig_text": orig_text,
@@ -441,7 +456,7 @@ def ingest_ceske_petrovice_project(
                 },
                 "crop_box": None,
                 "row_boxes": row_boxes,
-                "source_status": "doc",
+                "source_status": st_norm,
                 "uncertainty_flags": uflags,
                 "q_score": q_score,
                 "tier": "T1",
@@ -457,6 +472,241 @@ def ingest_ceske_petrovice_project(
             stats["public_readings"] += 1
         else:
             stats["private_readings"] += 1
+
+    def _emit_parish_entry(
+        ent: dict[str, Any],
+        *,
+        vol_uid: str,
+        vol_url: str,
+        rec_prefix: str,
+        idx: int,
+    ) -> None:
+        ep = str(ent.get("epistemic") or "doc").strip().lower()
+        if ep == "ocr-draft":
+            return
+        rtype = str(ent.get("record_type") or "N").strip().upper()[:1] or "N"
+        d_raw = str(ent.get("date_raw") or "")
+        d_iso = str(ent.get("date_iso") or "").strip() or None
+        yr_raw = ent.get("year")
+        yr = int(yr_raw) if isinstance(yr_raw, int) or (isinstance(yr_raw, str) and yr_raw.isdigit()) else None
+        if not yr and d_raw:
+            parsed_iso, yr = parse_historical_date(d_raw)
+            d_iso = d_iso or parsed_iso
+        scan_raw = ent.get("scan")
+        scan_idx = int(scan_raw) if isinstance(scan_raw, int) or (isinstance(scan_raw, str) and scan_raw.isdigit()) else None
+
+        cp_orig = str(ent.get("house_number") or "").strip()
+        cp_era = str(ent.get("house_number_era") or "").strip()
+        cp_val = cp_orig
+        locality = str(ent.get("locality") or SETTLEMENT_CP).strip() or SETTLEMENT_CP
+
+        subject = str(ent.get("subject") or "").strip()
+        father = str(ent.get("father") or "").strip()
+        mother = str(ent.get("mother") or "").strip()
+        surname = str(ent.get("surname_norm") or "").strip()
+        folio = str(ent.get("folio") or "").strip()
+        transcr = re.sub(r"^\[doc(?:_disputed)?\]\s*", "", str(ent.get("transcription") or "").strip(), flags=re.I)
+        godp = str(ent.get("godparents_or_witnesses") or "").strip()
+        notes = _scrub_public_note(ent.get("notes"))
+
+        lines_e = [f"[Datum] {d_raw or (d_iso or yr or '')}"]
+        if folio:
+            side = f" ({ent['scan_side']})" if ent.get("scan_side") else ""
+            lines_e.append(f"[Folio] {folio}{side}")
+        if cp_orig:
+            cp_desc = f"{cp_orig} ({cp_era})" if cp_era else cp_orig
+            lines_e.append(f"[Číslo domu] {cp_desc}")
+        if ent.get("village_tag"):
+            lines_e.append(f"[Obec v zápisu] {ent['village_tag']}")
+
+        persons_e: list[dict[str, Any]] = []
+        if rtype == "O" and re.search(r"\s*(?:×|\+)\s*", subject):
+            groom, bride = [x.strip() for x in re.split(r"\s*(?:×|\+)\s*", subject, maxsplit=1)]
+            if groom and groom not in ("-", "?"):
+                lines_e.append(f"[Ženich] {groom}")
+                persons_e.append({"name": groom, "surname": surname, "role": "ženich"})
+            if bride and bride not in ("-", "?"):
+                lines_e.append(f"[Nevěsta] {bride}")
+                persons_e.append({"name": bride, "role": "nevěsta"})
+            if father:
+                lines_e.append(f"[Ženich – původ] {father}")
+            if mother:
+                lines_e.append(f"[Nevěsta – původ] {mother}")
+        else:
+            role_tag = "[Křtěnec]" if rtype == "N" else ("[Zemřelý]" if rtype == "Z" else ("[Ženich]" if rtype == "O" else "[Osoba]"))
+            person_role = "křtěnec" if rtype == "N" else ("zemřelý" if rtype == "Z" else ("ženich" if rtype == "O" else "osoba"))
+            if subject:
+                lines_e.append(f"{role_tag} {subject}")
+            if father:
+                lines_e.append(f"[Otec] {father}")
+            if mother:
+                lines_e.append(f"[Matka] {mother}")
+
+            if subject and subject not in ("-", "?"):
+                subj_full = f"{subject} {surname}".strip() if (surname and " " not in subject and surname.lower() not in subject.lower()) else subject
+                p_sub: dict[str, Any] = {"name": subj_full, "surname": surname, "role": person_role}
+                if rtype == "N":
+                    if d_iso or d_raw:
+                        p_sub["birth_date"] = d_iso or d_raw
+                    if yr:
+                        p_sub["birth_year"] = yr
+                    p_sub["birth_place"] = locality
+                persons_e.append(p_sub)
+            if father and father not in ("-", "?") and " " in father:
+                persons_e.append({"name": father, "surname": surname, "role": "otec"})
+            if mother and mother not in ("-", "?") and " " in mother:
+                persons_e.append({"name": mother, "surname": surname, "role": "matka"})
+
+        if godp:
+            lines_e.append(f"[Kmotři / svědkové] {godp}")
+        if transcr:
+            lines_e.append(f"[Přepis] {transcr}")
+        if notes:
+            lines_e.append(f"[Poznámka] {notes}")
+
+        orig_text = "\n".join(lines_e)
+        if not persons_e and transcr:
+            persons_e = extract_persons_from_text(transcr, subject or father)
+
+        sign_s = str(ent.get("sign") or "").strip()
+        summary_e = f"{rtype} ({sign_s}, {d_raw or d_iso or yr or '?'}), {locality}" + (f" čp. {cp_val}" if cp_val else "") + f": {subject or father or transcr[:80]}"
+        uflags_extra = ["doc_disputed"] if ep == "doc_disputed" else None
+        st_status = "doc_disputed" if ep == "doc_disputed" else "doc"
+
+        _emit_reading(
+            vol_uid=vol_uid,
+            vol_url=vol_url,
+            scan_idx=scan_idx,
+            record_type=rtype,
+            rec_key=f"{rec_prefix}_{ent.get('id') or f'{idx:05d}'}",
+            date_raw=d_raw,
+            date_iso=d_iso,
+            event_year=yr,
+            house_number=cp_val,
+            title=f"Matrika {sign_s} ({rtype}, {yr or '?'}) – {subject or cp_val or 'zápis'}",
+            orig_text=orig_text,
+            summary_text=summary_e[:400],
+            persons=persons_e,
+            source_status=st_status,
+            extra_uflags=uflags_extra,
+            settlement=locality,
+        )
+
+    # 3-alt) Plné sčítací ročníky 1869–1900 z data/scitani/*.json
+    scitani_dir = data_dir / "scitani"
+    full_census_years: set[int] = set()
+    if scitani_dir.exists():
+        for sc_file in sorted(scitani_dir.glob("*.json")):
+            sc_data = json.loads(sc_file.read_text(encoding="utf-8-sig"))
+            sc_year = sc_data.get("year")
+            if not sc_year:
+                continue
+            y_int = int(sc_year)
+            part = str(sc_data.get("part") or sc_file.stem).strip()
+            apu_sc = str(sc_data.get("apu_id") or "").strip().lower()
+            perm_sc = str(sc_data.get("permalink") or "").strip() or (f"https://aron.vychodoceskearchivy.cz/apu/{apu_sc}" if apu_sc else "")
+            if not perm_sc:
+                perm_sc = census_to_url.get((y_int, part.lower()), "") or census_to_url.get((y_int, ""), "")
+            vuid_sc = db.resolve_or_register_volume(
+                archiv_text=str(sc_data.get("archive") or ARCHIVE_TEXT_CP),
+                svazek_text=f"Sčítání {y_int} České Petrovice ({part})",
+                url=perm_sc,
+                signature=f"Sčítání {y_int} ({part})" + (f", inv. č. {sc_data['inv_no']}" if sc_data.get("inv_no") else ""),
+                places=[SETTLEMENT_CP],
+                records={"S": str(y_int)},
+                is_public_eligible=1 if perm_sc else 0,
+                privacy_reason="ok" if perm_sc else "chybi_url_portalu",
+            )
+            if vuid_sc not in seen_vol_uids:
+                seen_vol_uids.add(vuid_sc)
+                stats["volumes"] += 1
+            for s1, s2 in _compress_scan_ranges(sc_data.get("inspected_scans") or []):
+                db.upsert_landmark(
+                    volume_uid=vuid_sc,
+                    scan_index=s1,
+                    scan_end=s2 if s2 != s1 else None,
+                    landmark_type="inspected_range",
+                    record_type="S",
+                    year_from=y_int,
+                    year_to=y_int,
+                    place=SETTLEMENT_CP,
+                    note=f"Sčítání {y_int} ({part}): sn. {s1}" + (f"–{s2}" if s2 != s1 else ""),
+                    source_project=proj,
+                    is_public_eligible=1 if perm_sc else 0,
+                )
+                stats["landmarks"] += 1
+
+            houses_raw = sc_data.get("houses") or {}
+            house_iter = houses_raw.values() if isinstance(houses_raw, dict) else houses_raw
+            d_iso_sc = str(sc_data.get("census_date") or f"{y_int}-12-31").strip()
+            for h_obj in house_iter:
+                if not isinstance(h_obj, dict):
+                    continue
+                if str(h_obj.get("epistemic") or "doc").strip().lower() == "ocr-draft":
+                    continue
+                cp_sc = str(h_obj.get("cp") or "").strip()
+                if not cp_sc:
+                    continue
+                scan_sc = h_obj.get("scan_inside") or h_obj.get("scan_cover")
+                scan_idx_sc = int(scan_sc) if isinstance(scan_sc, int) or (isinstance(scan_sc, str) and scan_sc.isdigit()) else None
+                owner_sc = str(h_obj.get("house_owner") or "").strip()
+                lines_sc = [f"[Sčítací arch {y_int} ({part}) | {SETTLEMENT_CP} čp. {cp_sc} | {d_iso_sc}]"]
+                if owner_sc:
+                    lines_sc.append(f"[Majitel domu] {owner_sc}")
+                persons_sc: list[dict[str, Any]] = []
+                for idx_i, inh in enumerate(h_obj.get("inhabitants") or [], start=1):
+                    if not isinstance(inh, dict):
+                        continue
+                    if str(inh.get("epistemic") or "doc").strip().lower() == "ocr-draft":
+                        continue
+                    iname = str(inh.get("name") or "").strip()
+                    if not iname:
+                        continue
+                    byr = inh.get("birthYear")
+                    bdt = str(inh.get("birthDate") or (str(byr) if byr else "")).strip()
+                    rel = str(inh.get("relation") or "").strip()
+                    occ = str(inh.get("occupation") or "").strip()
+                    desc_i = f"{idx_i}. {iname}"
+                    meta_bits = [b for b in (f"*{bdt}" if bdt else "", rel, occ) if b]
+                    if meta_bits:
+                        desc_i += f" ({', '.join(meta_bits)})"
+                    lines_sc.append(desc_i)
+                    i_words = iname.split()
+                    persons_sc.append(
+                        {
+                            "name": iname,
+                            "surname": i_words[0] if len(i_words) >= 2 else "",
+                            "given_name": " ".join(i_words[1:]) if len(i_words) >= 2 else iname,
+                            "role": rel,
+                            "birth_date": bdt,
+                            "birth_year": int(byr) if isinstance(byr, int) or (isinstance(byr, str) and byr.isdigit()) else None,
+                            "birth_place": str(inh.get("birthPlace") or "").strip(),
+                        }
+                    )
+                if not persons_sc and not h_obj.get("inhabited", True):
+                    lines_sc.append("[Stav domu] Neobýván")
+                if h_obj.get("notes"):
+                    lines_sc.append(f"[Poznámka] {_scrub_public_note(h_obj['notes'])}")
+                sum_sc = (
+                    f"Sčítání {y_int}, {SETTLEMENT_CP} čp. {cp_sc}: "
+                    + (f"{owner_sc or (persons_sc[0]['name'] if persons_sc else '?')} ({h_obj.get('present_count', len(persons_sc))} přítomných)" if h_obj.get("inhabited", True) else f"neobýván (majitel {owner_sc or '?'})")
+                )
+                _emit_reading(
+                    vol_uid=vuid_sc,
+                    vol_url=perm_sc,
+                    scan_idx=scan_idx_sc,
+                    record_type="S",
+                    rec_key=f"cp_s{y_int}_{part}_cp{cp_sc}_s{scan_idx_sc}",
+                    date_raw=d_iso_sc,
+                    date_iso=d_iso_sc,
+                    event_year=y_int,
+                    house_number=cp_sc,
+                    title=f"Sčítání {y_int} ({part}) – {SETTLEMENT_CP} čp. {cp_sc}",
+                    orig_text="\n".join(lines_sc),
+                    summary_text=sum_sc[:400],
+                    persons=persons_sc,
+                )
+            full_census_years.add(y_int)
 
     # 3) Sčítání lidu 1921, 1869 a 1910_po z data/domy_1771_1921.json (BEZ earliest_1771_1784)
     if domy_path.exists():
@@ -516,9 +766,9 @@ def ingest_ceske_petrovice_project(
                     row_boxes=row_boxes,
                 )
 
-            # 3b) Sčítání 1869 (pouze vzorkované domy s reálným obsahem)
+            # 3b) Sčítání 1869 (pouze pokud nebylo načteno plné sčítání z data/scitani/)
             c69 = house.get("census_1869")
-            if isinstance(c69, dict) and (c69.get("head_name") or c69.get("scan_inside") or c69.get("residents_summary")):
+            if 1869 not in full_census_years and isinstance(c69, dict) and (c69.get("head_name") or c69.get("scan_inside") or c69.get("residents_summary")):
                 apu69 = str(c69.get("volume_apu") or "").strip().lower()
                 url_69 = f"https://aron.vychodoceskearchivy.cz/apu/{apu69}" if apu69 else census_to_url.get((1869, "sv1"), "")
                 vuid_69 = db.resolve_or_register_volume(
@@ -669,6 +919,101 @@ def ingest_ceske_petrovice_project(
                 preview_path=prev_m,
             )
 
+    # 4b) Předfarní matriky (1591–1784) z data/matriky_1591_1784.json
+    pre1784_path = data_dir / "matriky_1591_1784.json"
+    if pre1784_path.exists():
+        pre1784 = json.loads(pre1784_path.read_text(encoding="utf-8-sig"))
+        for vmeta in pre1784.get("volumes") or []:
+            sign_v = str(vmeta.get("sign") or "").strip()
+            if not sign_v:
+                continue
+            vuid_v = sign_to_vol.get(sign_v.lower())
+            if not vuid_v:
+                vuid_v = db.resolve_or_register_volume(
+                    archiv_text=ARCHIVE_TEXT_CP,
+                    svazek_text=f"{vmeta.get('originator') or vmeta.get('parish_short') or 'Matrika'}, sign. {sign_v} ({vmeta.get('dates') or ''})",
+                    url=sign_to_url.get(sign_v.lower(), ""),
+                    signature=f"sign. {sign_v}",
+                    places=[SETTLEMENT_CP],
+                )
+                sign_to_vol[sign_v.lower()] = vuid_v
+            for rg in vmeta.get("petersdorf_scan_ranges") or []:
+                if isinstance(rg, (list, tuple)) and len(rg) >= 2:
+                    db.upsert_landmark(
+                        volume_uid=vuid_v,
+                        scan_index=int(rg[0]),
+                        scan_end=int(rg[1]) if int(rg[1]) != int(rg[0]) else None,
+                        landmark_type="inspected_range",
+                        place=SETTLEMENT_CP,
+                        note=f"Výběrový přepis pro České Petrovice (sign. {sign_v})",
+                        source_project=proj,
+                        is_public_eligible=1 if sign_to_url.get(sign_v.lower()) else 0,
+                    )
+                    stats["landmarks"] += 1
+        for idx, ent in enumerate(pre1784.get("entries") or [], start=1):
+            sign_e = str(ent.get("sign") or "").strip()
+            url_e = str(ent.get("aron_url") or sign_to_url.get(sign_e.lower(), "")).strip()
+            vuid_e = sign_to_vol.get(sign_e.lower())
+            if not vuid_e:
+                vuid_e = db.resolve_or_register_volume(
+                    archiv_text=ARCHIVE_TEXT_CP,
+                    svazek_text=f"Matrika {ent.get('parish') or ''}, sign. {sign_e}",
+                    url=url_e,
+                    signature=f"sign. {sign_e}" if sign_e else "",
+                    places=[SETTLEMENT_CP],
+                )
+                if sign_e:
+                    sign_to_vol[sign_e.lower()] = vuid_e
+                    sign_to_url[sign_e.lower()] = url_e
+            _emit_parish_entry(ent, vol_uid=vuid_e, vol_url=url_e, rec_prefix="cp_mat_pre1784", idx=idx)
+
+    # 4c) Veřejné matriční soubory (1703–1949) z data/matriky/*.json (nikdy neverejne/)
+    matriky_dir = data_dir / "matriky"
+    ingested_matriky_signs: set[str] = set()
+    if matriky_dir.exists():
+        for mfile in sorted(matriky_dir.glob("*.json")):
+            mdata = json.loads(mfile.read_text(encoding="utf-8-sig"))
+            vol_meta = mdata.get("volume") or {}
+            sign_m = str(vol_meta.get("sign") or "").strip()
+            apu_m = str(vol_meta.get("apu_id") or "").strip().lower()
+            url_m = sign_to_url.get(sign_m.lower(), "") or (f"https://aron.vychodoceskearchivy.cz/apu/{apu_m}" if apu_m else "")
+            vuid_m = sign_to_vol.get(sign_m.lower()) if sign_m else None
+            if not vuid_m:
+                vuid_m = db.resolve_or_register_volume(
+                    archiv_text=ARCHIVE_TEXT_CP,
+                    svazek_text=f"{vol_meta.get('originator') or 'Farnost České Petrovice'}, sign. {sign_m or mfile.stem} ({vol_meta.get('dates') or ''})",
+                    url=url_m,
+                    signature=f"sign. {sign_m}" if sign_m else mfile.stem,
+                    places=[SETTLEMENT_CP],
+                    is_public_eligible=1,
+                    privacy_reason="ok",
+                )
+                if sign_m:
+                    sign_to_vol[sign_m.lower()] = vuid_m
+                    sign_to_url[sign_m.lower()] = url_m
+            if vuid_m not in seen_vol_uids:
+                seen_vol_uids.add(vuid_m)
+                stats["volumes"] += 1
+            is_attached = str(vol_meta.get("parish_short") or "").strip() not in ("", SETTLEMENT_CP)
+            scope_note = "Výběrový přepis pro České Petrovice a Čihák" if is_attached else f"Matrika sign. {sign_m or mfile.stem}"
+            for s1, s2 in _compress_scan_ranges(vol_meta.get("inspected_scans") or []):
+                db.upsert_landmark(
+                    volume_uid=vuid_m,
+                    scan_index=s1,
+                    scan_end=s2 if s2 != s1 else None,
+                    landmark_type="inspected_range",
+                    place=SETTLEMENT_CP,
+                    note=f"{scope_note}: sn. {s1}" + (f"–{s2}" if s2 != s1 else ""),
+                    source_project=proj,
+                    is_public_eligible=1 if url_m else 0,
+                )
+                stats["landmarks"] += 1
+            if sign_m:
+                ingested_matriky_signs.add(sign_m.lower())
+            for idx, ent in enumerate(mdata.get("entries") or [], start=1):
+                ent_url = str(ent.get("aron_url") or url_m).strip()
+                _emit_parish_entry(ent, vol_uid=vuid_m, vol_url=ent_url, rec_prefix=f"cp_mat_nove_{mfile.stem}", idx=idx)
+
     # 5) Civilní a úmrtní matriky z pracovni/civil_mortality_findings.json
     if cm_path.exists():
         cm = json.loads(cm_path.read_text(encoding="utf-8-sig"))
@@ -758,70 +1103,76 @@ def ingest_ceske_petrovice_project(
                     preview_path=prev_c,
                 )
 
-        # 5b) Úmrtní matriky sign_23_5 a sign_23_8990
+        # 5b) Úmrtní matriky sign_23_5 a sign_23_8990 (pouze pokud nejsou plně načteny v data/matriky/)
         mort = cm.get("mortality_registers") or {}
         s23_5 = mort.get("sign_23_5_1783_1844") or {}
-        for idx, item in enumerate(s23_5.get("crisis_and_notable_entries") or [], start=1):
-            scan_idx = item.get("scan_order")
-            perm = item.get("aron_permalink") or ""
-            vuid_m, base_url_m = _vol_for_sign("23-5", perm)
-            if scan_idx is not None:
-                covered_scan_pairs.add((vuid_m, int(scan_idx)))
-            d_raw = str(item.get("date") or "")
-            d_iso, yr = parse_historical_date(d_raw)
-            hl = str(item.get("highlight") or "")
-            houses_m = extract_house_numbers(hl)
-            _emit_reading(
-                vol_uid=vuid_m,
-                vol_url=perm or base_url_m,
-                scan_idx=int(scan_idx) if scan_idx is not None else None,
-                record_type="Z",
-                rec_key=f"cp_mort_23_5_{idx:03d}_s{scan_idx}",
-                date_raw=d_raw,
-                date_iso=d_iso,
-                event_year=yr,
-                house_number=houses_m[0] if houses_m else "",
-                title=f"Úmrtní matrika 23-5, sn. {scan_idx} ({yr or '?'})",
-                orig_text=hl,
-                summary_text=hl[:400],
-                persons=extract_persons_from_text(hl, hl),
-            )
+        if "23-5" not in ingested_matriky_signs:
+            for idx, item in enumerate(s23_5.get("crisis_and_notable_entries") or [], start=1):
+                scan_idx = item.get("scan_order")
+                perm = item.get("aron_permalink") or ""
+                vuid_m, base_url_m = _vol_for_sign("23-5", perm)
+                if scan_idx is not None:
+                    covered_scan_pairs.add((vuid_m, int(scan_idx)))
+                d_raw = str(item.get("date") or "")
+                d_iso, yr = parse_historical_date(d_raw)
+                hl = str(item.get("highlight") or "")
+                houses_m = extract_house_numbers(hl)
+                _emit_reading(
+                    vol_uid=vuid_m,
+                    vol_url=perm or base_url_m,
+                    scan_idx=int(scan_idx) if scan_idx is not None else None,
+                    record_type="Z",
+                    rec_key=f"cp_mort_23_5_{idx:03d}_s{scan_idx}",
+                    date_raw=d_raw,
+                    date_iso=d_iso,
+                    event_year=yr,
+                    house_number=houses_m[0] if houses_m else "",
+                    title=f"Úmrtní matrika 23-5, sn. {scan_idx} ({yr or '?'})",
+                    orig_text=hl,
+                    summary_text=hl[:400],
+                    persons=extract_persons_from_text(hl, hl),
+                )
 
         s23_8990 = mort.get("sign_23_8990_1845_1942") or {}
-        for idx, pf in enumerate(s23_8990.get("period_findings") or [], start=1):
-            scans_str = str(pf.get("scans") or "")
-            sm = re.search(r"s?(\d{1,4})", scans_str, re.I)
-            scan_idx = int(sm.group(1)) if sm else None
-            perms = pf.get("aron_permalinks") or []
-            perm = perms[0] if perms else ""
-            vuid_m, base_url_m = _vol_for_sign("23-8990", perm)
-            if scan_idx is not None:
-                covered_scan_pairs.add((vuid_m, int(scan_idx)))
-            period = str(pf.get("period") or "")
-            _, yr = extract_year_range(period)
-            hl_text = "\n".join(str(x) for x in (pf.get("highlights") or []))
-            houses_m = extract_house_numbers(hl_text)
-            _emit_reading(
-                vol_uid=vuid_m,
-                vol_url=perm or base_url_m,
-                scan_idx=scan_idx,
-                record_type="Z",
-                rec_key=f"cp_mort_23_8990_{idx:03d}_s{scan_idx}",
-                date_raw=period,
-                date_iso=None,
-                event_year=yr,
-                house_number=houses_m[0] if houses_m else "",
-                title=f"Úmrtní matrika 23-8990 – {period}",
-                orig_text=hl_text,
-                summary_text=hl_text[:400],
-                persons=extract_persons_from_text(hl_text, hl_text),
-            )
+        if "23-8990" not in ingested_matriky_signs:
+            for idx, pf in enumerate(s23_8990.get("period_findings") or [], start=1):
+                scans_str = str(pf.get("scans") or "")
+                sm = re.search(r"s?(\d{1,4})", scans_str, re.I)
+                scan_idx = int(sm.group(1)) if sm else None
+                perms = pf.get("aron_permalinks") or []
+                perm = perms[0] if perms else ""
+                vuid_m, base_url_m = _vol_for_sign("23-8990", perm)
+                if scan_idx is not None:
+                    covered_scan_pairs.add((vuid_m, int(scan_idx)))
+                period = str(pf.get("period") or "")
+                _, yr = extract_year_range(period)
+                hl_text = "\n".join(str(x) for x in (pf.get("highlights") or []))
+                houses_m = extract_house_numbers(hl_text)
+                _emit_reading(
+                    vol_uid=vuid_m,
+                    vol_url=perm or base_url_m,
+                    scan_idx=scan_idx,
+                    record_type="Z",
+                    rec_key=f"cp_mort_23_8990_{idx:03d}_s{scan_idx}",
+                    date_raw=period,
+                    date_iso=None,
+                    event_year=yr,
+                    house_number=houses_m[0] if houses_m else "",
+                    title=f"Úmrtní matrika 23-8990 – {period}",
+                    orig_text=hl_text,
+                    summary_text=hl_text[:400],
+                    persons=extract_persons_from_text(hl_text, hl_text),
+                )
 
         # 5c) Proof scans, které ještě nebyly pokryty výše (např. proof_6376 nebo další)
         for ps in cm.get("proof_scans_zdroje_vyrezy") or []:
             scan_idx = ps.get("scan_order")
             perm = ps.get("aron_permalink") or ""
             reg = str(ps.get("register") or "")
+            m_sig = re.search(r"(\d{1,3}-\d{1,5}|\d{4,5})", reg.replace("_", "-"))
+            reg_sig = m_sig.group(1).lower() if m_sig else ""
+            if reg_sig and (reg_sig in ingested_matriky_signs or (m23_path.exists() and reg_sig == "23-1")):
+                continue
             vuid_p, base_url_p = _vol_for_sign(reg, perm)
             if scan_idx is not None and (vuid_p, int(scan_idx)) in covered_scan_pairs:
                 continue

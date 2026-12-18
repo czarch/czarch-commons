@@ -211,11 +211,17 @@ def sync_all_on_db(
     edir = Path(exports_dir)
     projects = [p for p in (cfg.get("projects") or []) if p.get("enabled", True)]
     configured_names = {str(p.get("name") or "").strip() for p in projects if p.get("name")}
+    preserved_names = {
+        str(x).strip() for x in (cfg.get("preserved_projects") or []) if str(x).strip()
+    }
+    preserved_prefixes = tuple(
+        str(x).strip() for x in (cfg.get("preserved_project_prefixes") or []) if str(x).strip()
+    )
     alias_map = build_alias_map(cfg)
     raw_excl = cfg.get("excluded_export_archives")
     excluded_archives = set(raw_excl) if raw_excl is not None else set(DEFAULT_EXCLUDED_EXPORT_ARCHIVES)
 
-    # 1) Vyčistit staré/testovací projekty, které nejsou v konfiguraci (kromě živých mcp-* záznamů)
+    # 1) Vyčistit staré/testovací projekty, které nejsou v konfiguraci (kromě mcp-*, upstream a preserved_projects*)
     existing_projects = {
         r[0]
         for r in db.conn.execute(
@@ -227,6 +233,8 @@ def sync_all_on_db(
     for proj_name in sorted(existing_projects):
         if (
             proj_name in configured_names
+            or proj_name in preserved_names
+            or (preserved_prefixes and proj_name.startswith(preserved_prefixes))
             or proj_name.startswith("mcp-")
             or proj_name == "mapa-matrik"
             or proj_name.startswith("mapa-matrik:")

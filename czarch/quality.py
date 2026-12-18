@@ -14,6 +14,67 @@ from .util import normalize_ascii, stable_hash
 
 TIER_ORDER = {"T0": 0, "T1": 1, "T2": 2, "T3": 3, "T4": 4}
 
+# Matriční role, stavy a obecné popisky, které nejsou příjmeními osob
+_GENEALOGY_STOP_STEMS = {
+    "syn", "dcer", "manzel", "manzelk", "vdov", "vdovec", "mladenec", "mladenc",
+    "poctiv", "pocestn", "vlastn", "soused", "chalupnik", "sedlak", "podruh",
+    "baracnik", "zahradnik", "domkar", "mlynar", "kovar", "krejc", "sevc",
+    "chlapec", "chlapc", "divk", "dit", "det", "dite", "otec", "otc", "matk",
+    "zen", "muz", "zenich", "nevest", "zemrel", "krest", "pozustal", "neb",
+    "neboztik", "mistr", "tovarys", "ves", "vsi", "obec", "obc", "pan", "panst",
+    "rodic", "kmotr", "svedk", "svobodn", "katolik", "katolick", "farnost",
+    "byval", "zdejs", "tamn", "tamtejs", "pohrb", "pohrben", "naroz", "rozen",
+    "roz", "let", "rok", "mesic", "tydn", "dni", "den", "star", "mlad",
+    "statk", "grunt", "dvor", "mlyn", "spital", "obydl", "cis", "dum",
+    "fili", "filius", "uxor", "vidu", "viduus", "juven", "juvenis", "virg",
+    "rustic", "rusticus", "inquilin", "inquilinus", "pater", "mater", "defunct",
+    "defunctus", "honest", "honestus", "legitim", "legitimus", "infan", "infans",
+    "puer", "puell", "spuri", "spurius", "prol", "proles", "nat", "natus",
+    "mortu", "mortuus", "sepult", "sepultus", "copulat", "copulatus", "spons",
+    "sponsus", "test", "testis", "patrin", "patrinus", "levan", "levans",
+    "obstetr", "paroch", "parochus", "capellan", "cooperat", "catholic",
+    "sohn", "tochter", "ehefrau", "wittw", "wittwer", "bauer", "hausler",
+    "inmann", "knecht", "magd", "kind", "knab", "madchen", "verstorb", "geb",
+}
+
+# Nejčastější křestní jména (nevhodná jako samostatná kotva shody bez příjmení)
+_COMMON_GIVEN_STEMS = {
+    "jan", "joann", "joannes", "johan", "johann", "ann", "mari", "josef",
+    "joseph", "josephus", "vaclav", "wencesl", "wenceslaus", "frantisk",
+    "frantisek", "francisc", "franciscus", "jakub", "jacob", "jacobus",
+    "jiri", "jirik", "georg", "georgius", "katerin", "catharin", "dorot",
+    "doroth", "alzb", "alzbet", "elisab", "elisabeth", "tomas", "thom",
+    "thomas", "matej", "matth", "matthias", "martin", "martinus", "pavel",
+    "paul", "paulus", "ondrej", "andre", "andreas", "petr", "petrus",
+    "anton", "antonin", "antonius", "barbor", "barbar", "ludmil", "magdalen",
+    "terez", "theres", "veronik", "veronic", "rosin", "rozari", "karel",
+    "carol", "carolus", "vavrinc", "laurent", "laurentius", "filip", "philip",
+    "mikul", "mikulas", "nicol", "nicolaus", "stepan", "stephan", "vojtech",
+    "adalbert", "adalbertus", "ignat", "ignatius", "florian", "florianus",
+    "luk", "lukas", "simon", "jindrich", "henric", "kristian", "christian",
+    "alois", "aloisius", "bohumil", "bozen", "emil", "rudolf", "julian",
+    "klar", "mark", "market", "margar", "zuzan", "susann", "helen", "hedvik",
+    "johank", "kristin", "christin", "agnes", "anezk", "viktori", "cecil",
+    "apolen", "regin", "vorsil", "ursul",
+}
+
+
+def _extract_person_stems(persons: list[dict[str, Any]], *, drop_common_given: bool = False) -> set[str]:
+    """Vytáhne čisté abecední kmeny jmen/příjmení bez matričních stop-slov a interpunkce."""
+    out: set[str] = set()
+    for p in persons:
+        raw = normalize_ascii(p.get("name") or "")
+        for tok in re.findall(r"[a-z]{3,}", raw):
+            stem = _normalize_token_stem(tok)
+            if len(stem) < 3:
+                continue
+            if tok in _GENEALOGY_STOP_STEMS or stem in _GENEALOGY_STOP_STEMS:
+                continue
+            if drop_common_given and (tok in _COMMON_GIVEN_STEMS or stem in _COMMON_GIVEN_STEMS):
+                continue
+            out.add(stem)
+    return out
+
 
 def score_single_reading(
     *,
@@ -284,6 +345,15 @@ def _readings_belong_together(
             return False
     if r1["record_type"] != r2["record_type"]:
         return False
+    # Dva různé záznamy z matriky-index nebo matriční řady ceske_petrovice od téhož projektu na stejném snímku se nesmí sloučit
+    sa1, sa2 = r1.get("source_adapter"), r2.get("source_adapter")
+    if (
+        sa1 == sa2
+        and r1.get("source_project") == r2.get("source_project")
+        and r1.get("source_record_key") != r2.get("source_record_key")
+        and (sa1 == "matriky_index" or (sa1 == "ceske_petrovice" and r1.get("record_type") in ("N", "O", "Z")))
+    ):
+        return False
     y1, y2 = r1.get("event_year"), r2.get("event_year")
     if y1 and y2 and abs(int(y1) - int(y2)) > 1:
         return False
@@ -295,8 +365,8 @@ def _readings_belong_together(
         return h1 == h2
 
     # Pro matriky/ostatní: zkontroluj čísla domů, přesné datum události a společná příjmení
-    s1 = json.loads(r1["structured_json"] or "{}")
-    s2 = json.loads(r2["structured_json"] or "{}")
+    s1 = r1.get("_structured") if isinstance(r1.get("_structured"), dict) else json.loads(r1["structured_json"] or "{}")
+    s2 = r2.get("_structured") if isinstance(r2.get("_structured"), dict) else json.loads(r2["structured_json"] or "{}")
     houses1 = {str(h).lower() for h in (s1.get("house_numbers") or []) if h}
     houses2 = {str(h).lower() for h in (s2.get("house_numbers") or []) if h}
     if h1:
@@ -306,20 +376,24 @@ def _readings_belong_together(
 
     p1 = s1.get("persons") or []
     p2 = s2.get("persons") or []
-    surnames1 = {_normalize_token_stem(t) for p in p1 for t in normalize_ascii(p.get("name") or "").split() if len(t) >= 3}
-    surnames2 = {_normalize_token_stem(t) for p in p2 for t in normalize_ascii(p.get("name") or "").split() if len(t) >= 3}
-    surnames1.discard("")
-    surnames2.discard("")
-    shared_surnames = surnames1 & surnames2
+    stems1 = _extract_person_stems(p1, drop_common_given=False)
+    stems2 = _extract_person_stems(p2, drop_common_given=False)
+    shared_stems = stems1 & stems2
+
+    distinctive1 = _extract_person_stems(p1, drop_common_given=True)
+    distinctive2 = _extract_person_stems(p2, drop_common_given=True)
+    shared_distinctive = distinctive1 & distinctive2
 
     d1, d2 = r1.get("event_date_iso"), r2.get("event_date_iso")
     same_date = bool(d1 and d2 and d1 == d2)
+    dates_conflict = bool(d1 and d2 and d1 != d2)
+    houses_conflict = bool(houses1 and houses2 and not (houses1 & houses2))
 
-    if same_date and (shared_surnames or (houses1 & houses2)):
+    if same_date and (shared_distinctive or (houses1 & houses2)):
         return True
-    if (houses1 & houses2) and shared_surnames:
+    if (houses1 & houses2) and (shared_distinctive or (shared_stems and not dates_conflict)):
         return True
-    if len(shared_surnames) >= 2 and (y1 == y2):
+    if not dates_conflict and not houses_conflict and len(shared_distinctive) >= 2 and (y1 == y2):
         return True
 
     # Překryv souřadnic výřezu na témže snímku
@@ -340,6 +414,8 @@ def recompute_consensus(db: CzarchDB) -> dict[str, Any]:
     """Přepočítá konsenzuální záznamy (`T1–T4`), spory mezi agenty a křížovou triangulaci."""
     cur = db.conn.cursor()
     all_readings = [dict(r) for r in cur.execute("SELECT * FROM readings ORDER BY created_at ASC, reading_id ASC").fetchall()]
+    for r in all_readings:
+        r["_structured"] = json.loads(r["structured_json"] or "{}")
     splits_map = db.get_reading_splits()
     privacy_overrides = db.get_privacy_overrides()
 
@@ -385,6 +461,7 @@ def recompute_consensus(db: CzarchDB) -> dict[str, Any]:
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
 
     consensus_rows: list[dict[str, Any]] = []
+    used_entry_uids: set[str] = set()
     for scan_uid, grp in clusters:
         # Stabilní identifikátor `entry_uid` nezávislý na pořadí ingestu (při ručním splitu zahrne i split skupinu)
         first_sorted = sorted(
@@ -395,14 +472,11 @@ def recompute_consensus(db: CzarchDB) -> dict[str, Any]:
                 r.get("source_record_key") or "",
             ),
         )[0]
-        # Preferuj sjednocený klíč podle data/domu/druhu, při více zápisech téhož typu na snímku vázaný i na osobu
-        first_surnames = sorted(
-            {
-                _normalize_token_stem(_person_tokens(p.get("name") or "")[1])
-                for p in (json.loads(first_sorted["structured_json"] or "{}").get("persons") or [])
-                if p.get("name")
-            }
-        )
+        # Preferuj sjednocený klíč podle data/domu/druhu, při více zápisech téhož typu na snímku vázaný i na příjmení
+        first_persons = (first_sorted.get("_structured") or {}).get("persons") or []
+        first_surnames = sorted(_extract_person_stems(first_persons, drop_common_given=True))
+        if not first_surnames:
+            first_surnames = sorted(_extract_person_stems(first_persons, drop_common_given=False))
         split_tag = splits_map.get(first_sorted["reading_id"], "")
         anchor = first_surnames[0] if first_surnames else first_sorted["source_record_key"]
         entry_uid = "ent_" + stable_hash(
@@ -418,15 +492,28 @@ def recompute_consensus(db: CzarchDB) -> dict[str, Any]:
         verif = verif_by_entry.get(entry_uid)
         if not verif and not split_tag:
             for r in grp:
-                if r["entry_uid"] in verif_by_entry:
+                if r["entry_uid"] in verif_by_entry and r["entry_uid"] not in used_entry_uids:
                     verif = verif_by_entry[r["entry_uid"]]
                     entry_uid = r["entry_uid"]
                     break
         if entry_uid not in privacy_overrides and not split_tag:
             for r in grp:
-                if r["entry_uid"] in privacy_overrides:
+                if r["entry_uid"] in privacy_overrides and r["entry_uid"] not in used_entry_uids:
                     entry_uid = r["entry_uid"]
                     break
+        # Deterministické odlišení kolizních zápisů na témže snímku (např. dvojčata nebo dva sňatky bez čp. ve stejný den)
+        if entry_uid in used_entry_uids:
+            base_uid = entry_uid
+            suffix_idx = 1
+            while entry_uid in used_entry_uids:
+                entry_uid = "ent_" + stable_hash(
+                    base_uid,
+                    first_sorted.get("source_record_key") or "",
+                    str(suffix_idx),
+                    length=12,
+                )
+                suffix_idx += 1
+        used_entry_uids.add(entry_uid)
 
         for r in grp:
             cur.execute("UPDATE readings SET entry_uid = ? WHERE reading_id = ?", (entry_uid, r["reading_id"]))

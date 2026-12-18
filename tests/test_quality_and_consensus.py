@@ -354,6 +354,100 @@ class TestQualityAndConsensus(unittest.TestCase):
         finally:
             db.close()
 
+    def test_same_scan_distinct_entries_do_not_false_merge_or_collide(self) -> None:
+        """Více zápisů z téhož snímku (matriky-index bez čp. / matriční role / dvojí křest) se nesmí sloučit ani kolidovat v entry_uid."""
+        db = CzarchDB(":memory:")
+        try:
+            vol_uid = db.resolve_or_register_volume(
+                archiv_text="SOA Praha",
+                svazek_text="Mšec 03",
+                url="https://ebadatelna.soapraha.cz/d/8934/1",
+            )
+            suid = db.upsert_scan(volume_uid=vol_uid, scan_index=297)
+
+            # 1) Dva různé sňatky téhož dne bez čp. od téhož čtenáře matriky-index se sdílenými stop-slovy a křestním jménem
+            for idx, (groom, bride, obec) in enumerate(
+                [
+                    ("Thomas (Tomáš), poctivý mládenec, vlastní syn † Jana Nováka", "Anna, vlastní dcera Václava", "Velké Hořešovice"),
+                    ("Thomas (Tomáš), poctivý mládenec, vlastní syn † Vavřince Žaluda", "Anna, vlastní dcera Jakuba", "Bdín"),
+                ],
+                start=1,
+            ):
+                db.upsert_reading(
+                    {
+                        "volume_uid": vol_uid,
+                        "scan_uid": suid,
+                        "scan_index": 297,
+                        "source_project": "matriky-index:pe-pan",
+                        "source_adapter": "matriky_index",
+                        "source_record_key": f"soapraha/8934:{idx}:hash{idx}",
+                        "record_type": "O",
+                        "event_date_iso": "1722-07-21",
+                        "event_year": 1722,
+                        "settlement": obec,
+                        "house_number": "",
+                        "orig_text": f"ženich: {groom}; nevěsta: {bride}",
+                        "structured": {"persons": [{"name": groom}, {"name": bride}], "house_numbers": []},
+                        "q_score": 0.78,
+                        "data_license": "CC-BY-4.0",
+                    }
+                )
+
+            # 2) Dva různé zápisy s totožným neúplným datem (jen rok) a bez čp., kde žádná osoba nemá unikátní příjmení -> kolizní kotva
+            for idx, child_desc in enumerate(("Antonín (chlapec)", "Václav (chlapec)"), start=1):
+                db.upsert_reading(
+                    {
+                        "volume_uid": vol_uid,
+                        "scan_uid": suid,
+                        "scan_index": 297,
+                        "source_project": "matriky-index:pe-pan",
+                        "source_adapter": "matriky_index",
+                        "source_record_key": f"soapraha/8934:z{idx}:hashz{idx}",
+                        "record_type": "Z",
+                        "event_date_iso": None,
+                        "event_year": 1698,
+                        "settlement": "Mšec",
+                        "house_number": "",
+                        "orig_text": f"zemřelý: {child_desc}",
+                        "structured": {"persons": [{"name": child_desc}], "house_numbers": []},
+                        "q_score": 0.65,
+                        "data_license": "CC-BY-4.0",
+                    }
+                )
+
+            # 3) Dva různé křty na témže snímku s odlišným datem a odlišným čp., sdílející jen křestní jména
+            for idx, (dt, cp, child) in enumerate(
+                [
+                    ("1784-01-12", "88", "Anna Maria"),
+                    ("1784-04-29", "84", "Anna Maria"),
+                ],
+                start=1,
+            ):
+                db.upsert_reading(
+                    {
+                        "volume_uid": vol_uid,
+                        "scan_uid": suid,
+                        "scan_index": 297,
+                        "source_project": "Obec-Ceske-Petrovice",
+                        "source_adapter": "ceske_petrovice",
+                        "source_record_key": f"cp_bapt_{idx}",
+                        "record_type": "N",
+                        "event_date_iso": dt,
+                        "event_year": 1784,
+                        "settlement": "České Petrovice",
+                        "house_number": cp,
+                        "orig_text": f"Křest {child} čp. {cp}",
+                        "structured": {"persons": [{"name": child}], "house_numbers": [cp]},
+                        "q_score": 0.72,
+                    }
+                )
+
+            stats = recompute_consensus(db)
+            self.assertEqual(stats["entries"], 6)
+            self.assertEqual(stats["disputes"], 0)
+        finally:
+            db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

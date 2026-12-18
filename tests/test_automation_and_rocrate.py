@@ -460,6 +460,73 @@ class TestAutomationAndRocrate(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_sync_all_preserves_configured_prefixes_and_purges_stale(self) -> None:
+        """Ověří, že `preserved_project_prefixes` a `preserved_projects` chrání DB projekty (např. dlouhomilov-multi-*) před smazáním při sync-all."""
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            db = CzarchDB(t / "preserve.db")
+            try:
+                v_sc = db.resolve_or_register_volume(
+                    url="https://digi.archives.cz/da/permalink?xid=29e3f91ac933f2f4:262ea947:14854cd873e:-7e01",
+                    svazek_text="Sčítání lidu 1890, Dlouhomilov",
+                    signature="Sčítání lidu 1890, Dlouhomilov",
+                )
+                s_sc = db.upsert_scan(volume_uid=v_sc, scan_index=5)
+                for proj, adapter, key in (
+                    ("Obec-Dlouhomilov", "dlouhomilov", "dl_1"),
+                    ("dlouhomilov-multi-gemini-4-carbon-high", "dlouhomilov-multi", "multi_1"),
+                    ("ExactPreservedBench", "bench", "exact_1"),
+                    ("StarySmazatelnyTest", "test", "stale_1"),
+                ):
+                    db.upsert_reading(
+                        {
+                            "volume_uid": v_sc,
+                            "scan_uid": s_sc,
+                            "scan_index": 5,
+                            "source_project": proj,
+                            "source_adapter": adapter,
+                            "source_record_key": key,
+                            "record_type": "S",
+                            "event_date_iso": "1890-12-31",
+                            "event_year": 1890,
+                            "settlement": "Medelské",
+                            "house_number": "2",
+                            "orig_text": f"Arch {proj}",
+                            "is_public_eligible": 1,
+                        }
+                    )
+
+                data_repo = t / "czarch-data"
+                cfg = {
+                    "data_repo": str(data_repo),
+                    "excluded_data_repo_types": ["matriky"],
+                    "preserved_projects": ["ExactPreservedBench"],
+                    "preserved_project_prefixes": ["dlouhomilov-multi"],
+                    "projects": [
+                        {"name": "Obec-Dlouhomilov", "public_alias": "obec-dlouhomilov", "adapter": "dlouhomilov", "path": str(t / "neexistuje"), "enabled": True},
+                    ],
+                }
+                res = sync_all_on_db(db, t / "commons", t / "exports", cfg, export_contributions=True)
+                self.assertIn("StarySmazatelnyTest", res["purged_projects"])
+                self.assertNotIn("dlouhomilov-multi-gemini-4-carbon-high", res["purged_projects"])
+                self.assertNotIn("ExactPreservedBench", res["purged_projects"])
+
+                remaining = {
+                    r[0]
+                    for r in db.conn.execute("SELECT DISTINCT source_project FROM readings").fetchall()
+                }
+                self.assertEqual(
+                    remaining,
+                    {"Obec-Dlouhomilov", "dlouhomilov-multi-gemini-4-carbon-high", "ExactPreservedBench"},
+                )
+                # Zachovaný multi-benchmark neuniká do czarch-data (tam jdou jen aktivní projekty z `projects`)
+                exported_txt = "\n".join(p.read_text(encoding="utf-8") for p in data_repo.rglob("*.jsonl"))
+                self.assertIn("Arch Obec-Dlouhomilov", exported_txt)
+                self.assertNotIn("dlouhomilov-multi", exported_txt)
+                self.assertNotIn("ExactPreservedBench", exported_txt)
+            finally:
+                db.close()
+
     def test_build_public_snapshot_and_pull_via_http(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)

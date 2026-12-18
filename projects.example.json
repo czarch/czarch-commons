@@ -2,6 +2,7 @@
   "data_repo": "C:/cesta/k/czarch-data",
   "excluded_export_archives": ["local", "farni", "soukrome"],
   "excluded_data_repo_types": ["matriky"],
+  "preserved_project_prefixes": [],
   "upstream_export": {
     "by": "VaseGitHubJmeno",
     "reader": "Vaše Jméno",

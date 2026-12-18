@@ -18,7 +18,7 @@ from ..db import CzarchDB
 from ..privacy import DEFAULT_EXCLUDED_EXPORT_ARCHIVES
 from ..quality import TIER_ORDER
 from ..uri import PORTAL_BY_ARCHIVE, SDILENI_INDEX_ARCHIVE, SDILENI_MAPA_ARCHIVE
-from ..util import normalize_ascii, safe_write_text
+from ..util import normalize_ascii, parse_historical_date, safe_write_text
 
 # Pravidla převzatá z ondrnovy/mapa-matrik (tools/mapa.py, tools/kontrola.py)
 _MAPA_TYPES = {"N", "O", "Z", "iN", "iO", "iZ", "title", "blank"}
@@ -756,6 +756,9 @@ def _extract_index_entry_and_attachments(
     fallback_persons_json: str | None,
     fallback_text: str,
     place_names: list[str] | None,
+    *,
+    datum_col: str = "",
+    house_col: str = "",
 ) -> tuple[str, str, list[dict[str, Any]]]:
     """Vytáhne `osoby`, neuseknuté `ostatni` a případné přílohy na jiných snímcích (např. farní lístek -> vlastní řádek `J`)."""
     raw = (orig_text or "").strip()
@@ -880,6 +883,11 @@ def _extract_index_entry_and_attachments(
                         ch_clean, _ = _clean_index_person_role_body(ch_cand)
                         if ch_clean:
                             role_buckets.setdefault("dítě", []).append(ch_clean)
+                # Připomínka pe-pan (PR #185): neopakovat v `ostatni` holé [Datum] ani holé [Číslo domu], pokud už jsou ve sloupcích `datum` / `obec`
+                if datum_col and nl == "datum" and (body.strip() == datum_col or parse_historical_date(body)[0] == datum_col):
+                    continue
+                if house_col and nl in ("cislo domu", "c. d.", "cp") and re.fullmatch(r"(?:čp\.?\s*)?" + re.escape(house_col), body.strip(), re.I):
+                    continue
                 part = f"[{lbl}] {body}".strip() if lbl else body
                 if part:
                     ostatni_parts.append(part)
@@ -925,6 +933,20 @@ def _extract_index_osoby_and_ostatni(
         place_names,
     )
     return osoby_str, ostatni_str
+
+
+_INDEX_UNCERTAINTY_RE = re.compile(
+    r"\(\?\)|\[\?\]|\[…\]|…|(?<![\.\d])\.\.\.(?!\d)|nečiteln|pravděpodobn",
+    re.I,
+)
+
+
+def _compute_index_jistota(entry: dict[str, Any], osoby_str: str, ostatni_str: str) -> str:
+    if entry.get("final_tier") in ("T2", "T3", "T4"):
+        return "vysoká"
+    if _INDEX_UNCERTAINTY_RE.search(f"{osoby_str} {ostatni_str}"):
+        return "nízká"
+    return "střední" if float(entry.get("final_q_score") or 0.0) >= 0.6 else "nízká"
 
 
 def export_upstream_sdileni(
@@ -1196,12 +1218,10 @@ def export_upstream_sdileni(
                 e.get("persons_json"),
                 e.get("merged_cs") or e.get("merged_summary") or "",
                 all_place_names,
+                datum_col=datum,
+                house_col=house,
             )
-            jistota = (
-                "vysoká"
-                if e["final_tier"] in ("T2", "T3", "T4")
-                else ("střední" if float(e["final_q_score"]) >= 0.6 else "nízká")
-            )
+            jistota = _compute_index_jistota(e, osoby_str, ostatni_str)
 
             reading_rows = [
                 dict(r)
@@ -1411,7 +1431,7 @@ def build_matriky_index_tsv_rows(
             all_place_names,
         )
 
-        jistota = "vysoká" if e["final_tier"] in ("T2", "T3", "T4") else ("střední" if float(e["final_q_score"]) >= 0.6 else "nízká")
+        jistota = _compute_index_jistota(e, osoby_str, ostatni_str)
         reading_rows = [
             dict(r)
             for r in cur.execute(

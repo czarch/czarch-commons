@@ -1273,6 +1273,183 @@ class TestAdaptersAndExports(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_ceske_petrovice_extended_parish_scitani_scrub_and_upstream_dedup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            cp_root = t / "cp_ext"
+            (cp_root / "data" / "matriky").mkdir(parents=True)
+            (cp_root / "data" / "scitani").mkdir(parents=True)
+            (cp_root / "data" / "archival_sources.json").write_text(
+                json.dumps(
+                    {
+                        "aron_parish_registers": [
+                            {
+                                "sign": "23-4",
+                                "apu_id": "23efb07e-a2bc-43c1-bcde-000000000004",
+                                "types": ["O"],
+                                "dates": "1784-1856",
+                                "scans": 90,
+                                "permalink": "https://aron.vychodoceskearchivy.cz/apu/23efb07e-a2bc-43c1-bcde-000000000004",
+                                "inspected_scans": [5],
+                            },
+                            {
+                                "sign": "23-5",
+                                "apu_id": "cb9cbdda-7c5a-4d30-9f4e-000000000005",
+                                "types": ["Z"],
+                                "dates": "1783-1844",
+                                "scans": 110,
+                                "permalink": "https://aron.vychodoceskearchivy.cz/apu/cb9cbdda-7c5a-4d30-9f4e-000000000005",
+                                "inspected_scans": [5],
+                            },
+                        ],
+                        "aron_censuses": [
+                            {
+                                "year": 1880,
+                                "apu_id": "aaaaaaaa-1880-4000-8000-000000001880",
+                                "scans": 200,
+                                "permalink": "https://aron.vychodoceskearchivy.cz/apu/aaaaaaaa-1880-4000-8000-000000001880",
+                                "inspected_scans": [1],
+                            }
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            (cp_root / "data" / "scitani" / "1880_sv1.json").write_text(
+                json.dumps(
+                    {
+                        "year": 1880,
+                        "part": "sv1",
+                        "census_date": "1880-12-31",
+                        "apu_id": "aaaaaaaa-1880-4000-8000-000000001880",
+                        "inspected_scans": [1],
+                        "houses": {
+                            "1": {
+                                "cp": "1",
+                                "scan_inside": 1,
+                                "house_owner": "Umlauf Josef",
+                                "inhabited": True,
+                                "inhabitants": [{"name": "Umlauf Josef", "birthYear": 1840, "relation": "majitel"}],
+                            }
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            (cp_root / "data" / "matriky" / "23_4.json").write_text(
+                json.dumps(
+                    {
+                        "volume": {"sign": "23-4", "dates": "1784-1856", "apu_id": "23efb07e-a2bc-43c1-bcde-000000000004"},
+                        "entries": [
+                            {
+                                "id": "m_23_4_s005_O_01",
+                                "sign": "23-4",
+                                "record_type": "O",
+                                "year": 1784,
+                                "date_raw": "4. Novembris 1784",
+                                "date_iso": "1784-11-04",
+                                "scan": 5,
+                                "house_number": "12",
+                                "epistemic": "doc",
+                                "subject": "Florianus Schroller × Theresia Pacha",
+                                "father": "Florianus, filius Josephum Schroller",
+                                "mother": "Theresia, filia Josephi Pacha",
+                                "transcription": "Copulati sunt Florianus et Theresia.",
+                                "notes": "Poznamka (neverejne/data/matriky_23_6333_protected.json) po r. 1925.",
+                            },
+                            {
+                                "id": "m_23_4_draft",
+                                "sign": "23-4",
+                                "record_type": "O",
+                                "year": 1785,
+                                "scan": 6,
+                                "epistemic": "ocr-draft",
+                                "subject": "Draft Person",
+                            },
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            (cp_root / "data" / "matriky" / "23_5.json").write_text(
+                json.dumps(
+                    {
+                        "volume": {"sign": "23-5", "dates": "1783-1844", "apu_id": "cb9cbdda-7c5a-4d30-9f4e-000000000005"},
+                        "entries": [
+                            {
+                                "id": "m_23_5_s005_Z_01",
+                                "sign": "23-5",
+                                "record_type": "Z",
+                                "year": 1784,
+                                "date_raw": "1784-11-06",
+                                "date_iso": "1784-11-06",
+                                "scan": 5,
+                                "house_number": "14",
+                                "neue_cp_mapped": "99",
+                                "epistemic": "doc",
+                                "subject": "Antonius Langer",
+                                "transcription": "[doc] Obiit Antonius Langer.",
+                            },
+                            {
+                                "id": "m_23_5_s005_Z_02",
+                                "sign": "23-5",
+                                "record_type": "Z",
+                                "year": 1784,
+                                "date_raw": "1784-11-08",
+                                "date_iso": "1784-11-08",
+                                "scan": 5,
+                                "house_number": "14",
+                                "epistemic": "doc",
+                                "subject": "Johann Langer [?]",
+                                "transcription": "Obiit Johann Langer [?].",
+                            },
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            db = CzarchDB(t / "cp_ext.db")
+            try:
+                res = ingest_ceske_petrovice_project(
+                    db,
+                    cp_root,
+                    project_name="Obec-Ceske-Petrovice",
+                    reference_year=2026,
+                    default_model="gemini-3.8-flash/medium",
+                )
+                self.assertEqual(res["readings"], 4)
+                recompute_consensus(db)
+                out = t / "out_ext"
+                up = export_upstream_sdileni(
+                    db,
+                    out,
+                    reader_name="Karel Berka",
+                    default_model_effort="gemini-3.8-flash/medium",
+                    reference_year=2026,
+                )
+                self.assertEqual(up["index_books"], 2)
+                tsv_o = (out / "matriky-index" / "knihy" / "vca" / "23efb07e" / "precteno.tsv").read_text(encoding="utf-8")
+                self.assertIn("ženich: Florianus Schroller; nevěsta: Theresia Pacha", tsv_o)
+                self.assertNotIn("neverejne/", tsv_o)
+                self.assertNotIn("[Datum]", tsv_o)
+                self.assertNotIn("[Číslo domu]", tsv_o)
+                tsv_z_lines = (out / "matriky-index" / "knihy" / "vca" / "cb9cbdda" / "precteno.tsv").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(tsv_z_lines), 3)  # oba zápisy téhož domu i příjmení na sn. 5 zachovány odděleně
+                self.assertIn("České Petrovice 14\t", tsv_z_lines[1])  # nikoli převod 99
+                self.assertNotIn("nově čp.", tsv_z_lines[1])
+                self.assertNotIn("[doc]", tsv_z_lines[1])
+                self.assertEqual(tsv_z_lines[1].split("\t")[6], "střední")
+                self.assertEqual(tsv_z_lines[2].split("\t")[6], "nízká")  # nejisté [?] -> nízká
+                self.assertIn("zemřelý: Antonius Langer", tsv_z_lines[1])
+                self.assertNotIn("[Datum]", tsv_z_lines[1])
+                self.assertNotIn("[Číslo domu]", tsv_z_lines[1])
+            finally:
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()
