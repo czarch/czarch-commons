@@ -140,6 +140,26 @@ def export_configured_contributions(
     excluded_archives = set(raw_excl) if raw_excl is not None else set(DEFAULT_EXCLUDED_EXPORT_ARCHIVES)
     excl_types = resolve_excluded_data_repo_types(cfg, excluded_types)
     enabled_names = {str(p.get("name") or "").strip() for p in projects if str(p.get("name") or "").strip()}
+    extra_export_names = {
+        str(x).strip() for x in (cfg.get("export_data_repo_projects") or []) if str(x).strip()
+    }
+    extra_export_prefixes = tuple(
+        str(x).strip() for x in (cfg.get("export_data_repo_project_prefixes") or []) if str(x).strip()
+    )
+    if extra_export_names or extra_export_prefixes:
+        enabled_names.update(extra_export_names)
+        if extra_export_prefixes:
+            for (proj_name,) in db.conn.execute(
+                "SELECT DISTINCT source_project FROM readings UNION SELECT DISTINCT source_project FROM landmarks"
+            ).fetchall():
+                if (
+                    proj_name
+                    and proj_name.startswith(extra_export_prefixes)
+                    and not proj_name.startswith("matriky-index")
+                    and proj_name != "mapa-matrik"
+                    and not proj_name.startswith("mapa-matrik:")
+                ):
+                    enabled_names.add(proj_name)
 
     exported = export_archive_tree(
         db,

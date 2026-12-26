@@ -524,6 +524,16 @@ class TestAutomationAndRocrate(unittest.TestCase):
                 self.assertIn("Arch Obec-Dlouhomilov", exported_txt)
                 self.assertNotIn("dlouhomilov-multi", exported_txt)
                 self.assertNotIn("ExactPreservedBench", exported_txt)
+
+                # Pokud je prefix explicitně uveden v `export_data_repo_project_prefixes`, multi-model čtení se do czarch-data zahrnou
+                cfg["export_data_repo_project_prefixes"] = ["dlouhomilov-multi"]
+                exp_multi = export_configured_contributions(db, cfg, reference_year=2026, clean=True)
+                self.assertTrue(exp_multi["validation"]["ok"], exp_multi["validation"]["errors"])
+                self.assertEqual(exp_multi["export"]["readings"], 2)
+                exported_multi_txt = "\n".join(p.read_text(encoding="utf-8") for p in data_repo.rglob("*.jsonl"))
+                self.assertIn("Arch Obec-Dlouhomilov", exported_multi_txt)
+                self.assertIn("Arch dlouhomilov-multi-gemini-4-carbon-high", exported_multi_txt)
+                self.assertNotIn("Arch ExactPreservedBench", exported_multi_txt)
             finally:
                 db.close()
 
