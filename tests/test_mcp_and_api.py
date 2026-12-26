@@ -284,7 +284,7 @@ class TestMcpAndKorektovnaApi(unittest.TestCase):
                 self.assertIn(", ověřil Karel Berka ", tsv_out)
                 data_lines = [ln for ln in tsv_out.splitlines() if ln and not ln.startswith("#") and not ln.startswith("snimek\t")]
                 self.assertEqual(len(data_lines), 1)
-                self.assertEqual(len(data_lines[0].split("\t")), 9)
+                self.assertEqual(len(data_lines[0].split("\t")), 10)
             finally:
                 server.shutdown()
                 server.server_close()

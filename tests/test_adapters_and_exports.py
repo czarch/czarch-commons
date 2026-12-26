@@ -465,6 +465,7 @@ class TestAdaptersAndExports(unittest.TestCase):
                         "event_year": 1806,
                         "settlement": "České Petrovice",
                         "house_number": "137",
+                        "orig_text": "1806 Juni 22. | 137 | Veronika Wagnerin",
                         "summary_text": "Veronika Wagnerová, 22. 6. 1806",
                         "structured": {"persons": [{"name": "Veronika Wagnerová", "role": "zemřelý"}]},
                         "matriky_index_eligible": 1,
@@ -512,6 +513,7 @@ class TestAdaptersAndExports(unittest.TestCase):
                         "event_date_iso": "1890-03-10",
                         "event_year": 1890,
                         "settlement": "Brno",
+                        "orig_text": "1890 März 10. | Jan Novák",
                         "summary_text": "Narození Jan Novák",
                         "structured": {"persons": [{"name": "Jan Novák", "role": "dítě"}]},
                         "matriky_index_eligible": 1,
@@ -541,6 +543,7 @@ class TestAdaptersAndExports(unittest.TestCase):
                         "event_year": 1809,
                         "settlement": "Štipoklasy",
                         "house_number": "32",
+                        "orig_text": "1809 März 6. | 32 | Dorota Tůmová",
                         "summary_text": "Dorota Tůmová",
                         "structured": {"persons": [{"name": "Dorota Tůmová"}]},
                         "matriky_index_eligible": 1,
@@ -1154,9 +1157,14 @@ class TestAdaptersAndExports(unittest.TestCase):
                 val = validate_upstream_export(out, reference_year=2026)
                 self.assertTrue(val["ok"], val["errors"])
 
-                # Kontrola Hr II 12 sn. 441 a 443
+                # Kontrola Hr II 12 sn. 441 a 443 (vč. povinného 10. sloupce `text` s oddělovačem `|`)
                 hr_lines = (out / "matriky-index" / "knihy" / "zaopava" / "be84625c" / "precteno.tsv").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(hr_lines[0].split("\t")[-1], "text")
                 c441 = hr_lines[1].split("\t")
+                self.assertEqual(len(c441), 10)
+                self.assertIn("|", c441[9])
+                self.assertIn("František Vícha", c441[9])
+                self.assertNotIn("[Vater]", c441[9])
                 self.assertEqual(
                     c441[4],
                     "dítě: Anna; otec: František Vícha, sedlák v Albrechticích, syn Františka Víchy; "
@@ -1229,8 +1237,9 @@ class TestAdaptersAndExports(unittest.TestCase):
                     "29e3f91ac933f2f4:-2641c770:149084a24a7:-7e8d",
                     {"url": "https://digi.archives.cz/da/permalink?xid=29e3f91ac933f2f4:-2641c770:149084a24a7:-7e8d", "signature": "O Barnov Tom. II"},
                 )
+                self.assertEqual(id_a, "1416dd44d60--7ef6")
+                self.assertEqual(id_b, "149084a24a7--7e8d")
                 self.assertNotEqual(id_a, id_b)
-                self.assertNotEqual(id_a, "29e3f91a")
 
                 # VČA/ARON kniha.yaml musí použít plný `title` místo krátké signatury a uvést „v ARON“ v `obsah`
                 v_vca_rich = db.resolve_or_register_volume(

@@ -255,7 +255,7 @@ def create_server(
                 if fmt == "json":
                     self._send_json({"count": len(items), "only_verified": only_ver, "items": items})
                     return
-                tsv_header = "snimek\tdatum\ttyp\tobec\tosoby\tostatni\tjistota\tcetl\todkaz"
+                tsv_header = "snimek\tdatum\ttyp\tobec\tosoby\tostatni\tjistota\tcetl\todkaz\ttext"
                 lines_out: list[str] = []
                 current_book = None
                 for it in items:
