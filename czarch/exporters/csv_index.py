@@ -382,6 +382,8 @@ def _infer_parish(vol: dict[str, Any], places: list[str]) -> str:
     comb_all = " ".join(meta_texts)
     if re.search(r"Helt[ií]nov,\s*Lubom[eě][rř],\s*Sp[aá]lov", comb_all, re.I):
         return "Spálov"
+    if re.search(r"Chrome[čc],.*Le[šs]tina,.*Post[řr]elmov", comb_all, re.I):
+        return "Postřelmov"
     for txt in meta_texts:
         if m := re.search(
             r"(?:Farn[íi]\s+[uú][rř]ad|farnost\w*|fary|fara)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^,:;\(\)\d\.]+)",
@@ -634,8 +636,8 @@ def _index_obsah_for_archive(idx_arch: str) -> str:
 
 
 _INDEX_PERSON_META_START_RE = re.compile(
-    r"^(?:(?:ř(?:\.|ím\.?[- ]?)?)?(?:kat(?:\.|\b)|kath(?:\.|\b)|katol(?:\.|[íi]k\w*|[íi]č\w*|ick\w*|\b)|římskokat(?:\.|ol\w*|\b))"
-    r"|ev(?:\.|\b)|evang(?:\.|el\w*|\b)|izrael(?:\.|it\w*|\b)|žid(?:\.|ov\w*|\b)|bez\s+vyzn(?:\.|ání|\b)"
+    r"^(?:(?:ř(?:\.|ím\.?[- ]?)?)?(?:kat(?:\.|\b)|kath(?:\.|\b)|katholisch\b|katol(?:\.|[íi]k\w*|[íi]č\w*|ick\w*|\b)|římskokat(?:\.|ol\w*|\b))"
+    r"|ev(?:\.|\b)|evang(?:\.|el\w*|\b)|evangelisch\b|izrael(?:\.|it\w*|\b)|žid(?:\.|ov\w*|\b)|bez\s+vyzn(?:\.|ání|\b)"
     r"|všichni\s+katol\w*"
     r"|nar(?:\.|\b)|narozen[aáýéí]?\b|geb(?:\.\s*(?:am\b|den\b|\d)|\s+(?:am\b|den\b|\d))|pokřt(?:\.\s*\d|ěn[aá]?\s+\d)|get\.\s*\d"
     r"|sezdán\w*|oddán\w*|copul(?:\.|at\w*|\b)|zemř\.|gest(?:\.\s*\d|\s+\d)"
@@ -667,6 +669,34 @@ _INDEX_LEADING_HOUSE_RE = re.compile(
     re.I,
 )
 _INDEX_SEPARATE_SCAN_LABEL_RE = re.compile(r"\b(?:na\s+)?sn(?:ímku|\.)?\s*(\d+)\b", re.I)
+_INDEX_EDITORIAL_BRACKET_RE = re.compile(
+    r"\s*\[(?:správně\b[^\]]*|dříve\s+čteno\b[^\]]*|chybný\s+údaj[^\]]*|[^\]]*–\s*omyl\s+faráře[^\]]*)\]",
+    re.I,
+)
+_INDEX_INLINE_SECTION_SPLIT_RE = re.compile(
+    r"\s*\|\s*(?=\[(?:Vater|Mutter|Otec|Matka|Pathen|Kmotři|Hebamme|Versehen|Begraben|Dies|Baptisans|Infans|Parentes|Patrini|Religio|Locus|Nrus\s+Domus|Sponsi|Copulans|Testes|Bräutigam|Braut|Ženich|Nevěsta)\b)",
+    re.I,
+)
+_INDEX_SYNTHETIC_INLINE_TAG_RE = re.compile(
+    r"^\[(?:Vater|Mutter|Otec|Matka|Pathen|Kmotři|Hebamme|Versehen|Begraben|Dies|Baptisans|Infans|Parentes|Patrini|Religio|Locus|Nrus\s+Domus|Sponsi|Copulans|Testes|Bräutigam|Braut|Ženich|Nevěsta|Annus\s+Mensis\s+Dies)\]\s*",
+    re.I,
+)
+
+
+def _unescape_orig_newlines(raw: str) -> str:
+    """Převede případné doslovné `\\n` na skutečné odřádkování (pokud text nemá pravé nové řádky a obsahuje `\\n[`)."""
+    s = raw or ""
+    if "\\n" in s and ("\n" not in s or "\\n[" in s):
+        s = s.replace("\\r\\n", "\n").replace("\\n", "\n")
+    return s
+
+
+def _strip_editorial_brackets(text: str) -> str:
+    """Odstraní výkladové/redakční vsuvky z rodokmenu (`[správně ...]`, `[dříve čteno ...]`, `[chybný údaj ...]`)."""
+    if not text or "[" not in text:
+        return text
+    cleaned = _INDEX_EDITORIAL_BRACKET_RE.sub("", text)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
 
 
 def _clean_index_person_role_body(body: str) -> tuple[str, str]:
@@ -757,7 +787,7 @@ def _rewrite_scan_in_url(url: str, old_scan: int | None, new_scan: int, vol_url:
 
 def _format_verbatim_text_for_index(orig_text: str, scan_index: int | None = None) -> str:
     """Převede `orig_text` na povinný 10. sloupec `text` v `pe-pan/matriky-index` (doslovné znění, konce řádků/oddílů jako `|`)."""
-    raw = (orig_text or "").strip()
+    raw = _unescape_orig_newlines(orig_text or "").strip()
     if not raw:
         return ""
     parts: list[str] = []
@@ -770,7 +800,7 @@ def _format_verbatim_text_for_index(orig_text: str, scan_index: int | None = Non
             lbl = m.group(1).strip()
             body = m.group(2).strip()
             # Pokud nejde o značku nejistoty (`[?]`, `[…]`), jde o syntetickou rubriku `[Otec]` / `[Farní lístek na sn. 167]`
-            if lbl not in ("?", "…", "..."):
+            if lbl not in ("?", "…", "...") and not re.fullmatch(r"\d{4}", lbl):
                 if ms := _INDEX_SEPARATE_SCAN_LABEL_RE.search(lbl):
                     att_scan = int(ms.group(1))
                     if att_scan >= 1 and (scan_index is None or att_scan != int(scan_index)):
@@ -783,7 +813,9 @@ def _format_verbatim_text_for_index(orig_text: str, scan_index: int | None = Non
         if skip_section:
             continue
         for seg in line.split("|"):
-            cleaned = _clean_public_text(seg)
+            seg_clean = _INDEX_SYNTHETIC_INLINE_TAG_RE.sub("", seg.strip())
+            seg_clean = _strip_editorial_brackets(seg_clean)
+            cleaned = _clean_public_text(seg_clean)
             if cleaned:
                 parts.append(cleaned)
     if len(parts) == 1 and len(parts[0]) > 100 and "; " in parts[0]:
@@ -817,14 +849,21 @@ _INDEX_SETTLEMENT_LOCATIVE_MAP: dict[str, str] = {
 }
 
 
-def _normalize_index_settlement_and_house(sett: str, orig_text: str, house: str) -> tuple[str, str]:
+def _normalize_index_settlement_and_house(
+    sett: str,
+    orig_text: str,
+    house: str,
+    *,
+    event_year: int | None = None,
+) -> tuple[str, str]:
     """Převede lokál názvu obce do 1. pádu a upřesní obec i čp. podle hlavičky a explicitních rubrik v `orig_text`."""
     s = _clean_public_text(sett)
     h = _clean_public_text(house)
-    if orig_text:
+    orig_norm = _unescape_orig_newlines(orig_text or "")
+    if orig_norm:
         # Hlavičkové řádky před rodiči / kmotry / přípisy (pro bezpečné ověření čp. v hlavičce)
         header_lines: list[str] = []
-        for raw_line in orig_text.splitlines():
+        for raw_line in orig_norm.splitlines():
             if re.match(
                 r"^\s*\[(?:Otec|Vater|Des Vaters|Matka|Mutter|Der Mutter|Kmotři|Pathen|"
                 r"Svědkové|Svědci|Beystände|Beistände|Přílohy|Doklady|Přípisy?|Okraj)\b",
@@ -835,15 +874,15 @@ def _normalize_index_settlement_and_house(sett: str, orig_text: str, house: str)
             header_lines.append(raw_line)
         header_chunk = "\n".join(header_lines)
 
-        # 0) Sňatek se dvěma čísly domů v hlavičce (např. `Haus Numer 180 / 148`) a dvěma různými obcemi ženicha/nevěsty
+        # 0a) Sňatek se dvěma čísly domů v hlavičce (např. `Haus Numer 180 / 148`) a dvěma různými obcemi ženicha/nevěsty
         if m_dual := re.search(
             r"\bHaus[-\s]*(?:Nro?|Numer)\.?\s*(\d+[a-z]?)\s*/\s*(\d+[a-z]?)\b",
             header_chunk,
             re.I,
         ):
             h_g, h_b = m_dual.group(1).strip(), m_dual.group(2).strip()
-            mg = re.search(r"^\s*\[(?:Bräutigam|Ženich)\]\s*(.+)$", orig_text, re.I | re.M)
-            mb = re.search(r"^\s*\[(?:Braut|Nevěsta)\]\s*(.+)$", orig_text, re.I | re.M)
+            mg = re.search(r"^\s*\[(?:Bräutigam|Ženich)\]\s*(.+)$", orig_norm, re.I | re.M)
+            mb = re.search(r"^\s*\[(?:Braut|Nevěsta)\]\s*(.+)$", orig_norm, re.I | re.M)
             g_lead = re.split(r"\b(?:Sohn\s+des|syn\s+po|syn)\b", mg.group(1), maxsplit=1, flags=re.I)[0] if mg else ""
             b_lead = mb.group(1) if mb else ""
             s_g = extract_settlement_from_texts(g_lead)
@@ -857,9 +896,48 @@ def _normalize_index_settlement_and_house(sett: str, orig_text: str, house: str)
                 s = s_g
                 h = h_g
 
+        # 0b) Sňatek se samostatnými rubrikami `[Bräutigam - Haus Nro]` / `[Braut - Haus Nro]` nebo `[Bräutigam]`/`[Braut]` s vlastními čp. a dvěma různými obcemi
+        m_gh = re.search(
+            r"^\s*\[(?:Ženich\s*[-–]\s*číslo\s+domu|Bräutigam\s*[-–]\s*Haus[-\s]*Nro?\.?)\]\s*(.+)$",
+            orig_norm,
+            re.I | re.M,
+        )
+        m_bh = re.search(
+            r"^\s*\[(?:Nevěsta\s*[-–]\s*číslo\s+domu|Braut\s*[-–]\s*Haus[-\s]*Nro?\.?)\]\s*(.+)$",
+            orig_norm,
+            re.I | re.M,
+        )
+        if m_gh and m_bh:
+            gh_num = re.search(r"(\d+[a-z]?)", m_gh.group(1))
+            bh_num = re.search(r"(\d+[a-z]?)", m_bh.group(1))
+            sg = extract_settlement_from_texts(m_gh.group(1))
+            sb = extract_settlement_from_texts(m_bh.group(1))
+            if gh_num and bh_num and sg and sb and sg != sb:
+                return f"{sg} {gh_num.group(1)} (ženich); {sb} {bh_num.group(1)} (nevěsta)", ""
+
+        mg_line = re.search(r"^\s*\[(?:Bräutigam|Ženich)\]\s*(.+)$", orig_norm, re.I | re.M)
+        mb_line = re.search(r"^\s*\[(?:Braut|Nevěsta)\]\s*(.+)$", orig_norm, re.I | re.M)
+        if mg_line and mb_line:
+            gh_m = re.match(r"^(?:[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^\d;\n]{1,24}\s+)?(?:Haus[-\s]*Nro?\.?|čp\.?|č\.\s*d\.?|č\.)\s*(\d+[a-z]?)\b", mg_line.group(1), re.I)
+            bh_m = re.match(r"^(?:[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^\d;\n]{1,24}\s+)?(?:Haus[-\s]*Nro?\.?|čp\.?|č\.\s*d\.?|č\.)\s*(\d+[a-z]?)\b", mb_line.group(1), re.I)
+            if gh_m and bh_m:
+                g_lead = re.split(r"\b(?:Sohn\s+des|lediger\s+ehelicher\s+Sohn|syn\s+po|syn)\b", mg_line.group(1), maxsplit=1, flags=re.I)[0]
+                b_lead = re.split(r"\b(?:Tochter\s+des|ledige\s+eheliche\s+Tochter|dcera)\b", mb_line.group(1), maxsplit=1, flags=re.I)[0]
+                sg = extract_settlement_from_texts(g_lead)
+                sb = extract_settlement_from_texts(b_lead)
+                if sg and sb and sg != sb:
+                    return f"{sg} {gh_m.group(1)} (ženich); {sb} {bh_m.group(1)} (nevěsta)", ""
+
+        # 0c) Explicitní rubrika `[Ort]` / `[Locus]` (před `[Anmerkung] weggezogen nach ...`)
+        if m_ort := re.search(r"^\s*\[(?:Ort|Locus|Obec)\]\s*([^\n]+)$", orig_norm, re.I | re.M):
+            ort_first = re.split(r"\s+[–—-]\s+", m_ort.group(1), maxsplit=1)[0].strip()
+            ort_norm = extract_settlement_from_texts(ort_first)
+            if ort_norm:
+                s = ort_norm
+
         if m := re.search(
             r"\[(?:Ženich\s*[-–]\s*číslo\s+domu|Bräutigam\s*[-–]\s*Haus[-\s]*Nro?\.?)\]\s*(\d+[a-z]?)\.?\s*(?:v|ve|in)?\s*([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž\s-]{2,28})?",
-            orig_text,
+            orig_norm,
             re.I,
         ):
             h = m.group(1).strip()
@@ -868,10 +946,10 @@ def _normalize_index_settlement_and_house(sett: str, orig_text: str, house: str)
                 if cand_s.lower() in _INDEX_SETTLEMENT_LOCATIVE_MAP:
                     s = _INDEX_SETTLEMENT_LOCATIVE_MAP[cand_s.lower()]
                 elif cand_s:
-                    s = cand_s
+                    s = extract_settlement_from_texts(cand_s) or cand_s
         elif m := re.search(
             r"\[(?:Číslo\s+domu|Místo)\]\s*([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž -]{2,28}?)(?:\s+(?:čp\.?|č\.|No\.?|Nr\.?)\s*(\d+[a-z]?)|\s*$|\n)",
-            orig_text,
+            orig_norm,
         ):
             cand = m.group(1).strip(" \r\n\t,;:-–")
             if cand and not re.match(r"^(?:čp|č|haus|nro|nr|no)\b", cand, re.I):
@@ -881,7 +959,7 @@ def _normalize_index_settlement_and_house(sett: str, orig_text: str, house: str)
                 h = m.group(2).strip()
         elif m := re.search(
             r"^\s*\[(?:Číslo\s+domu|Čp\.?|Č\.\s*d\.?|Haus[-\s]*(?:Nro?|Numer)\.?)\]\s*(?:(?:čp\.?|č\.\s*d\.?|č\.)\s*)?(\d+[a-z]?)\.?\b",
-            orig_text,
+            orig_norm,
             re.I | re.M,
         ):
             h = m.group(1).strip()
@@ -906,14 +984,17 @@ def _normalize_index_settlement_and_house(sett: str, orig_text: str, house: str)
         if h and (
             m := re.search(
                 rf"\b(?:v|ve)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+)\s+(?:čp\.?|č\.\s*d\.?)\s*{re.escape(h)}\b",
-                orig_text,
+                orig_norm,
             )
         ):
             cand = m.group(1).strip()
             if cand.lower() in _INDEX_SETTLEMENT_LOCATIVE_MAP:
                 s = _INDEX_SETTLEMENT_LOCATIVE_MAP[cand.lower()]
         if not s:
-            s = extract_settlement_from_texts(header_chunk, orig_text)
+            s = extract_settlement_from_texts(header_chunk, orig_norm)
+        # Anachronická čp. před zavedením číslování domů (1770): pokud čp. není v `orig_text`, nevyplňuj ho
+        if event_year is not None and event_year < 1770 and h and not re.search(rf"(?<!\d){re.escape(h)}(?!\d)", orig_norm):
+            h = ""
     if s.lower() in _INDEX_SETTLEMENT_LOCATIVE_MAP:
         s = _INDEX_SETTLEMENT_LOCATIVE_MAP[s.lower()]
     return s, h
@@ -945,21 +1026,26 @@ def _extract_index_entry_and_attachments(
     house_col: str = "",
 ) -> tuple[str, str, list[dict[str, Any]]]:
     """Vytáhne `osoby`, neuseknuté `ostatni` a případné přílohy na jiných snímcích (např. farní lístek -> vlastní řádek `J`)."""
-    raw = (orig_text or "").strip()
+    raw = _unescape_orig_newlines(orig_text or "").strip()
     attachments: list[dict[str, Any]] = []
     if raw:
         sections: list[tuple[str, str]] = []
+        expanded_lines: list[str] = []
         for raw_line in raw.splitlines():
+            for piece in _INDEX_INLINE_SECTION_SPLIT_RE.split(raw_line):
+                expanded_lines.append(piece)
+        for raw_line in expanded_lines:
             line = raw_line.strip()
             if not line:
                 continue
             if m := re.match(r"^\[([^\]]+)\]\s*(.*)$", line):
-                sections.append((m.group(1).strip(), m.group(2).strip()))
+                sections.append((m.group(1).strip(), _strip_editorial_brackets(m.group(2).strip())))
             elif sections:
                 prev_lbl, prev_body = sections[-1]
-                sections[-1] = (prev_lbl, f"{prev_body}; {line}" if prev_body else line)
+                clean_line = _strip_editorial_brackets(line)
+                sections[-1] = (prev_lbl, f"{prev_body}; {clean_line}" if prev_body else clean_line)
             else:
-                sections.append(("", line))
+                sections.append(("", _strip_editorial_brackets(line)))
 
         role_buckets: dict[str, list[str]] = {}
         ostatni_parts: list[str] = []
@@ -983,7 +1069,7 @@ def _extract_index_entry_and_attachments(
                         continue
 
             nl = normalize_ascii(lbl)
-            if nl in ("jmeno", "krtenec", "jmeno krtence", "jmeno pokrtence", "dite", "jmeno ditete", "name des kindes", "name des getauften"):
+            if nl in ("jmeno", "krtenec", "jmeno krtence", "jmeno pokrtence", "dite", "jmeno ditete", "name", "namen", "name des kindes", "name des getauften", "pokrteny", "infans"):
                 child_raw = body
                 edge_note = ""
                 if ";" in child_raw:
@@ -1041,7 +1127,7 @@ def _extract_index_entry_and_attachments(
                 "zemrela",
                 "verstorbener",
                 "verstorbene",
-            ):
+            ) or (record_type == "Z" and nl in ("jmeno a stav",)):
                 has_structured_main_person = True
                 clean_p, extra_p = _clean_index_person_role_body(body)
                 if clean_p:
@@ -1056,21 +1142,60 @@ def _extract_index_entry_and_attachments(
                     role_buckets.setdefault(role_lbl, []).append(clean_p)
                 if extra_p:
                     ostatni_parts.append(f"{role_lbl}: {extra_p}")
+            elif nl in ("rodice", "parentes"):
+                has_structured_main_person = True
+                clean_p, extra_p = _clean_index_person_role_body(body)
+                if clean_p:
+                    role_buckets.setdefault("rodiče", []).append(clean_p)
+                if extra_p:
+                    ostatni_parts.append(f"rodiče: {extra_p}")
+            elif nl in ("sponsi",):
+                has_structured_main_person = True
+                if m_sp := re.match(r"^(?:Sponsus\s+)?(.+?)\s+cum\s+(.+)$", body, re.I):
+                    g_clean, g_ext = _clean_index_person_role_body(m_sp.group(1))
+                    b_clean, b_ext = _clean_index_person_role_body(m_sp.group(2))
+                    if g_clean:
+                        role_buckets.setdefault("ženich", []).append(g_clean)
+                    if b_clean:
+                        role_buckets.setdefault("nevěsta", []).append(b_clean)
+                    if g_ext:
+                        ostatni_parts.append(f"ženich: {g_ext}")
+                    if b_ext:
+                        ostatni_parts.append(f"nevěsta: {b_ext}")
+                else:
+                    clean_p, _ = _clean_index_person_role_body(body)
+                    if clean_p:
+                        role_buckets.setdefault("snoubenci", []).append(clean_p)
             else:
                 # Pokud u křtu není samostatné [Jméno], zkus vytáhnout jméno dítěte z hlavičky (za číslem domu, přeskoč kněze/bábu)
                 if record_type == "N" and "dítě" not in role_buckets and body:
                     if m_ch := re.search(
-                        r"(?:Haus[-\s]*Nro?\.?|číslo\s+domovní|číslo\s+domu|č\.\s*d\.?)\s*\d+[a-z]?\s*;\s*(.+)$",
+                        r"(?:Haus[-\s]*Nro?\.?|číslo\s+domovní|číslo\s+domu|č\.\s*d\.?|Nro?\.?)\s*\d+[a-z]?\s*[;|]\s*(.+)$",
                         body,
                         re.I,
                     ):
-                        for seg in (s.strip() for s in m_ch.group(1).split(";") if s.strip()):
-                            if re.search(r"\b(?:pfarrer|cooperator|kooperátor|kaplan|farář|kněz|hebamme|bába|babka)\b", seg, re.I):
+                        for seg in (s.strip() for s in re.split(r"[;|]", m_ch.group(1)) if s.strip()):
+                            if re.search(r"\b(?:pfarrer|cooperator|coop\.|kooperátor|kaplan|farář|kněz|hebamme|hebamm|bába|babka|kath\.|kat\.)\b", seg, re.I):
                                 continue
                             ch_cand = re.split(r"\s+[–—-]\s+", seg, maxsplit=1)[0].strip()
                             ch_clean, _ = _clean_index_person_role_body(ch_cand)
                             if ch_clean:
                                 role_buckets.setdefault("dítě", []).append(ch_clean)
+                                break
+                # Pokud u jednořádkového úmrtí není samostatné [Zemřelý], vytáhni osobu hned za číslem domu (přeskoč kněze/zaopatření)
+                if record_type == "Z" and "zemřelý" not in role_buckets and body and "||" not in body:
+                    if m_z := re.search(
+                        r"(?:Haus[-\s]*(?:Nro?|No)\.?|číslo\s+domovní|číslo\s+domu|čp\.?|č\.\s*d\.?|Nro?\.?)\s*\d+[a-z]?\s*[;|]\s*(.+)$",
+                        body,
+                        re.I,
+                    ):
+                        for seg in (s.strip() for s in re.split(r"[;|]", m_z.group(1)) if s.strip()):
+                            if re.search(r"\b(?:pfarrer|cooperator|coop\.|kooperátor|kaplan|farář|kněz|versehen|begraben|zaopatř|pochov|kath\.|kat\.)\b", seg, re.I):
+                                continue
+                            z_clean, _ = _clean_index_person_role_body(seg)
+                            if z_clean and len(z_clean) >= 3:
+                                has_structured_main_person = True
+                                role_buckets.setdefault("zemřelý", []).append(z_clean)
                                 break
                 # Připomínka pe-pan (PR #185): neopakovat v `ostatni` holé [Datum] ani holé [Číslo domu], pokud už jsou ve sloupcích `datum` / `obec`
                 if datum_col and nl == "datum" and (body.strip() == datum_col or parse_historical_date(body)[0] == datum_col):
@@ -1093,7 +1218,7 @@ def _extract_index_entry_and_attachments(
                     ostatni_parts.append(part)
 
         if has_structured_main_person:
-            ordered_roles = ("dítě", "otec", "matka", "ženich", "nevěsta", "zemřelý")
+            ordered_roles = ("dítě", "otec", "matka", "rodiče", "ženich", "nevěsta", "zemřelý")
             osoby_items: list[str] = []
             for rname in ordered_roles:
                 for val in role_buckets.pop(rname, []):
@@ -1407,6 +1532,7 @@ def export_upstream_sdileni(
                 str(e.get("settlement") or ""),
                 str(e.get("merged_orig") or ""),
                 str(e.get("house_number") or ""),
+                event_year=rok,
             )
             obec = f"{sett} {house}".strip() if sett and house else sett
             if _INDEX_OBEC_OSOBY_RE.match(obec):
@@ -1627,6 +1753,7 @@ def build_matriky_index_tsv_rows(
             str(e.get("settlement") or ""),
             str(e.get("merged_orig") or ""),
             str(e.get("house_number") or ""),
+            event_year=max(yrs) if yrs else None,
         )
         obec = f"{sett} {house}".strip() if sett and house else sett
         if _INDEX_OBEC_OSOBY_RE.match(obec):

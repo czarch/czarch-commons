@@ -1520,6 +1520,102 @@ class TestAdaptersAndExports(unittest.TestCase):
             ("Spálov 180 (ženich); Potštát 148 (nevěsta)", ""),
         )
 
+    def test_batch5_unescape_ort_dual_marriage_and_pre1770_house(self) -> None:
+        """Ověří opravy z auditu Dávky 5: doslovné \\n, [Ort], dvojí obec u sňatku, zákaz anachronického čp. před 1770 a čištění redakčních závorek."""
+        from czarch.exporters.csv_index import (
+            _extract_index_entry_and_attachments,
+            _format_verbatim_text_for_index,
+            _infer_parish,
+            _normalize_index_settlement_and_house,
+        )
+
+        # 1) Doslovné \n v orig_text (120f9b45c5a--7330 sn. 15)
+        escaped_orig = (
+            "[Kniha a strana] V, Str. 15.\\n"
+            "[Číslo domu] 58\\n"
+            "[Křtěnec] Jaroslav | kat. 1\\n"
+            "[Otec] Jan Berka domkař v Leštině | kat. 1\\n"
+            "[Matka] Marie dcera Jiřího Chlebníčka | kat. 1"
+        )
+        osoby, ost, _ = _extract_index_entry_and_attachments(escaped_orig, "N", 15, None, "", ["Leština"])
+        self.assertIn("dítě: Jaroslav", osoby)
+        self.assertIn("otec: Jan Berka domkař v Leštině", osoby)
+        self.assertNotIn("\\n", ost)
+        txt = _format_verbatim_text_for_index(escaped_orig, 15)
+        self.assertNotIn("\\n", txt)
+        self.assertNotIn("[Otec]", txt)
+
+        # 2) [Ort] Waltersdorf před [Anmerkung] weggezogen nach Olbersdorf (be857fca sn. 123)
+        walt_orig = (
+            "[Haus-Nr.] 47\n"
+            "[Name] Maria Scholaster\n"
+            "[Ort] Waltersdorf – kath., weibl., ehel.\n"
+            "[Anmerkung] weggezogen nach Olbersdorf bei Briesau\n"
+            "[Vater] Scholaster Josef, Häusler in Waltersdorf\n"
+            "[Mutter] Marta, Tochter des Josef Brossmann"
+        )
+        self.assertEqual(
+            _normalize_index_settlement_and_house("Lesní Albrechtice", walt_orig, "47", event_year=1878),
+            ("Valteřovice", "47"),
+        )
+        osoby_w, _, _ = _extract_index_entry_and_attachments(walt_orig, "N", 123, None, "", ["Valteřovice"])
+        self.assertTrue(osoby_w.startswith("dítě: Maria Scholaster; otec: Scholaster Josef"))
+
+        # 3) Dvojí obec a dům u sňatku: Barnov 1897 (149084a24a7--7e8d) a Leština 1835 (be97b3e8)
+        barnov_orig = (
+            "[Trauungs-Matrik Bernhau] 1897 November 23.\n"
+            "[Bräutigam] Haus-Nro. 203; Ernest Rambossek, Kaufmann in Sponau, Sohn des + Johann Rambossek\n"
+            "[Braut] Haus-Nr. 56; Juliana Jakubec, derzeit in Bernhau, Tochter des + Franz Jakubec"
+        )
+        self.assertEqual(
+            _normalize_index_settlement_and_house("Barnov", barnov_orig, "203", event_year=1897),
+            ("Spálov 203 (ženich); Barnov 56 (nevěsta)", ""),
+        )
+        lestina_orig = (
+            "[Bräutigam - Haus Nro] 25 [Kolleschau]\n"
+            "[Braut - Haus Nro] 82 [Lesche]"
+        )
+        self.assertEqual(
+            _normalize_index_settlement_and_house("Leština", lestina_orig, "25", event_year=1835),
+            ("Kolšov 25 (ženich); Leština 82 (nevěsta)", ""),
+        )
+
+        # 4) Anachronické čp. před rokem 1770 (be97b69a sn. 207 z r. 1763)
+        pre1770_orig = "[Pokřtěný] Paulus\n[Rodiče] Paulus Dworzak rusticus Dlomilovio, Barbara"
+        self.assertEqual(
+            _normalize_index_settlement_and_house("Dlouhomilov", pre1770_orig, "22", event_year=1763),
+            ("Dlouhomilov", ""),
+        )
+
+        # 5) Čištění redakčních závorek a inline | [Vater] | [Mutter]
+        inline_orig = (
+            "[Geburtsbuch Lesche] 27/27 August 1845 | Haus Nro 84 | Berka Johann | "
+            "[Vater] Berka Anton, Sohn des + Joseph Berka u. Katharina geb. Horak [dříve čteno Zwarak] | "
+            "[Mutter] Magdalena, Tochter des Franz Brökl [chybný údaj matky]"
+        )
+        osoby_in, _, _ = _extract_index_entry_and_attachments(inline_orig, "N", 181, None, "", ["Leština"])
+        self.assertIn("otec: Berka Anton", osoby_in)
+        self.assertNotIn("dříve čteno", osoby_in)
+        self.assertNotIn("chybný údaj", osoby_in)
+        txt_in = _format_verbatim_text_for_index(inline_orig, 181)
+        self.assertNotIn("[Vater]", txt_in)
+        self.assertNotIn("dříve čteno", txt_in)
+
+        # 6) Farnost Postřelmov pro Chromeč, Leština, Postřelmov, Sudkov
+        self.assertEqual(
+            _infer_parish({"title": "N Chromeč, Leština, Postřelmov, Sudkov 1834–1864, sign. Zá VII 4", "signature": ""}, []),
+            "Postřelmov",
+        )
+
+        # 7) Jednořádkové úmrtí (`Z`) a pipe-křest (`N`) musí vytáhnout `zemřelý:` a `dítě:`
+        z_inline = (
+            "[Z Spálov 1868–1910, Tom. IV, Fol. 170] 1897 červen 8; čp. 106; "
+            "Marie, vdova po + Františku Jakubcovi, rozená z Ondřeje Krále; kat., žen., 59 let"
+        )
+        osoby_z, _, _ = _extract_index_entry_and_attachments(z_inline, "Z", 86, None, "", ["Spálov"])
+        self.assertEqual(osoby_z, "zemřelý: Marie, vdova po + Františku Jakubcovi, rozená z Ondřeje Krále")
+        self.assertIn("dítě: Berka Johann", osoby_in)
+
 
 if __name__ == "__main__":
     unittest.main()
