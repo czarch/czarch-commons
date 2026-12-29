@@ -50,90 +50,216 @@ def extract_columns_from_orig(orig_text: str) -> list[str]:
 
 
 _MARGINAL_SECTION_RE = re.compile(
-    r"^\s*\[(?:Přípisy?|Okraj|Farní lístek[^\]]*)\]",
+    r"^\s*\[(?:Přípisy?|Okraj|Farní lístek[^\]]*|Přílohy|Doklady)\]",
     re.I,
 )
+_SECONDARY_HOUSE_SECTION_RE = re.compile(
+    r"^\s*\[(?:Otec|Vater|Des Vaters|Matka|Mutter|Der Mutter|Kmotři|Pathen|"
+    r"Svědkové|Svědci|Beystände|Beistände|Křtitel|Poznámky|Pozn\.|Anmerkung|"
+    r"Zusatz|Ohlášky|Souhlas|Svolení)\b",
+    re.I,
+)
+_EXPLICIT_HOUSE_SECTION_RE = re.compile(
+    r"^\s*\[(?:Číslo\s+domu|Čp\.?|Č\.\s*d\.?|Haus[-\s]*(?:Nro?|Numer)\.?|"
+    r"Ženich\s*[-–]\s*číslo\s+domu|Bräutigam\s*[-–]\s*Haus[-\s]*Nro?\.?)\]\s*"
+    r"(?:[^\d\n]{0,30}?)(\d+[a-z]?)\b",
+    re.I | re.M,
+)
+_GROOM_LEADING_HOUSE_RE = re.compile(
+    r"^\s*\[(?:Ženich|Bräutigam)\]\s*(?:[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^\d;\n]{1,28}\s+)?"
+    r"(?:čp\.?|č\.\s*d\.?|č\.|Haus[-\s]*(?:Nro?|Numer)\.?)\s*(\d+[a-z]?)\b",
+    re.I | re.M,
+)
+_HEBAMME_TAIL_RE = re.compile(r"\b(?:hebamme|bába|babka)\b.*$", re.I)
 
 
-def _extract_houses_from_chunk(s: str) -> list[str]:
-    found: list[str] = []
+def _extract_houses_from_chunk(s: str, *, allow_header_nr: bool = False) -> list[str]:
+    if not s:
+        return []
+    hits: list[tuple[int, int, str]] = []
+
+    for m in _EXPLICIT_HOUSE_SECTION_RE.finditer(s):
+        hits.append((0, m.start(), m.group(1).lower()))
+
+    for m in re.finditer(
+        r"(?:čp\.?|cp\.?|č\.\s*p\.?|č\.\s*d\.?|čís\.?\s*domu?|číslo\s+domu|číslo\s+domovní|haus[-\s]*(?:nro?|numer)\.?)\s*(\d+[a-z]?)\b",
+        s,
+        re.I,
+    ):
+        hits.append((1, m.start(), m.group(1).lower()))
+
+    if allow_header_nr:
+        offset = 0
+        for raw_line in s.splitlines(keepends=True):
+            # Odstraň úvodní metadatovou závorku `[Geburtsbuch ..., Pag. 62, Nr. 14]` i část za porodní bábou
+            body_line = re.sub(r"^\s*\[[^\]]+\]", lambda m: " " * len(m.group(0)), raw_line)
+            body_line = _HEBAMME_TAIL_RE.sub("", body_line)
+            for m in re.finditer(r"(?:^|[;|]\s*)(?:Nr\.?|Nro\.?|No\.?)\s*(\d+[a-z]?)\b", body_line, re.I):
+                hits.append((2, offset + m.start(), m.group(1).lower()))
+            offset += len(raw_line)
+
+    for m in _GROOM_LEADING_HOUSE_RE.finditer(s):
+        hits.append((3, m.start(), m.group(1).lower()))
+
     for pat in (
-        r"(?:čp\.?|cp\.?|č\.\s*p\.?|č\.\s*d\.?|čís\.?\s*domu?|číslo\s+domu|číslo\s+domovní|haus[-\s]*nro?\.?)\s*(\d+[a-z]?)",
-        r"\[(?:Číslo domu|Haus[-\s]*Nro?\.?)\]\s*(?:[^\d\n]{0,30}?)(\d+[a-z]?)\b",
-        r"(?:Dlouhomilov|Medelské|Benkov|Leština|Kolšov|Bludov|Spálov|Bukov|Bratrušov|Neurazy|Srby)\s+(?:čp\.?|č\.?)\s*(\d+[a-z]?)",
+        r"(?:Dlouhomilov|Medelské|Benkov|Leština|Kolšov|Bludov|Spálov|Bukov|Bratrušov|Neurazy|Srby|Lesní\s+Albrechtice|Albrechtice|Lesnice|Potštát|Klokočůvek)\s+(?:čp\.?|č\.?)\s*(\d+[a-z]?)\b",
         r"\bcp(\d+[a-z]?)\b",
     ):
         for m in re.finditer(pat, s, re.I):
-            found.append(m.group(1).lower())
-    return found
+            hits.append((4, m.start(), m.group(1).lower()))
+
+    hits.sort(key=lambda item: (item[0], item[1]))
+    return unique_preserve([val for _, _, val in hits])
 
 
 def extract_house_numbers(*texts: str) -> list[str]:
-    """Vytáhne všechna čísla popisná (hlavní text před přípisy a okrajem, např. čp. 29, číslo domovní 13)."""
-    primary: list[str] = []
+    """Vytáhne všechna čísla popisná s přísnou prioritou hlavičky zápisu před rodiči, kmotry a přípisy."""
+    header: list[str] = []
+    body: list[str] = []
     marginal: list[str] = []
     for raw in texts:
         if not raw:
             continue
-        p_lines: list[str] = []
+        h_lines: list[str] = []
+        b_lines: list[str] = []
         m_lines: list[str] = []
+        in_secondary = False
         for line in str(raw).splitlines():
             if _MARGINAL_SECTION_RE.match(line):
                 m_lines.append(line)
-            elif "Přípisy:" in line:
+                continue
+            if "Přípisy:" in line:
                 before, _, after = line.partition("Přípisy:")
-                p_lines.append(before)
+                if in_secondary:
+                    b_lines.append(before)
+                else:
+                    h_lines.append(before)
                 m_lines.append(after)
+                continue
+            if _EXPLICIT_HOUSE_SECTION_RE.match(line) or _GROOM_LEADING_HOUSE_RE.match(line):
+                h_lines.append(line)
+                continue
+            if _SECONDARY_HOUSE_SECTION_RE.match(line):
+                in_secondary = True
+                b_lines.append(line)
+            elif in_secondary:
+                b_lines.append(line)
             else:
-                p_lines.append(line)
-        primary.extend(_extract_houses_from_chunk("\n".join(p_lines)))
+                h_lines.append(line)
+        if h_lines:
+            header.extend(_extract_houses_from_chunk("\n".join(h_lines), allow_header_nr=True))
+        if b_lines:
+            body.extend(_extract_houses_from_chunk("\n".join(b_lines), allow_header_nr=False))
         if m_lines:
-            marginal.extend(_extract_houses_from_chunk("\n".join(m_lines)))
-    return unique_preserve([*primary, *marginal])
+            marginal.extend(_extract_houses_from_chunk("\n".join(m_lines), allow_header_nr=False))
+    return unique_preserve([*header, *body, *marginal])
+
+
+_KNOWN_SETTLEMENTS_ASCII: tuple[tuple[str, str], ...] = (
+    ("lesni albrechtice", "Lesní Albrechtice"),
+    ("lesnich albrechticich", "Lesní Albrechtice"),
+    ("lesnich albrechtic", "Lesní Albrechtice"),
+    ("albrechticich", "Lesní Albrechtice"),
+    ("albrechtice", "Lesní Albrechtice"),
+    ("olbersdorf", "Lesní Albrechtice"),
+    ("klein glockersdorf", "Klokočůvek"),
+    ("klokocuvek", "Klokočůvek"),
+    ("klokocuvku", "Klokočůvek"),
+    ("medelske", "Medelské"),
+    ("medelskem", "Medelské"),
+    ("dreihofen", "Medelské"),
+    ("benkov", "Benkov"),
+    ("benkove", "Benkov"),
+    ("benkova", "Benkov"),
+    ("benke", "Benkov"),
+    ("dlouhomilov", "Dlouhomilov"),
+    ("dlouhomilove", "Dlouhomilov"),
+    ("dlouhomilova", "Dlouhomilov"),
+    ("lomigsdorf", "Dlouhomilov"),
+    ("lestina", "Leština"),
+    ("lestine", "Leština"),
+    ("lestiny", "Leština"),
+    ("lesnice", "Lesnice"),
+    ("lesnici", "Lesnice"),
+    ("lesnitz", "Lesnice"),
+    ("kolsov", "Kolšov"),
+    ("kolsove", "Kolšov"),
+    ("kolsova", "Kolšov"),
+    ("bludov", "Bludov"),
+    ("bludove", "Bludov"),
+    ("bludova", "Bludov"),
+    ("brnicko", "Brníčko"),
+    ("brnicku", "Brníčko"),
+    ("brnicka", "Brníčko"),
+    ("bratrusov", "Bratrušov"),
+    ("bratrusove", "Bratrušov"),
+    ("bratrusova", "Bratrušov"),
+    ("brattersdorf", "Bratrušov"),
+    ("spalov", "Spálov"),
+    ("spalove", "Spálov"),
+    ("spalova", "Spálov"),
+    ("sponau", "Spálov"),
+    ("potstat", "Potštát"),
+    ("potstate", "Potštát"),
+    ("potstatu", "Potštát"),
+    ("bodenstadt", "Potštát"),
+    ("barnov", "Barnov"),
+    ("barnove", "Barnov"),
+    ("bernhau", "Barnov"),
+    ("bukov", "Bukov"),
+    ("bukove", "Bukov"),
+    ("bukova", "Bukov"),
+    ("rozna", "Rožná"),
+    ("rozne", "Rožná"),
+    ("strazek", "Strážek"),
+    ("strazku", "Strážek"),
+    ("valterovice", "Valteřovice"),
+    ("valterovicich", "Valteřovice"),
+    ("neurazy", "Neurazy"),
+    ("neurazech", "Neurazy"),
+    ("neuraz", "Neurazy"),
+    ("sobesuky", "Soběsuky"),
+    ("sobesukach", "Soběsuky"),
+    ("zabreh", "Zábřeh"),
+    ("zabrehu", "Zábřeh"),
+    ("zabreze", "Zábřeh"),
+    ("hulvaky", "Ostrava-Hulváky"),
+    ("konice", "Konice"),
+    ("konici", "Konice"),
+    ("konitz", "Konice"),
+    ("bucovice", "Bučovice"),
+    ("bucovicich", "Bučovice"),
+    ("butschowitz", "Bučovice"),
+    ("dolni ves", "Dolní Ves"),
+    ("dolni vsi", "Dolní Ves"),
+    ("unterdorf", "Dolní Ves"),
+)
 
 
 def extract_settlement_from_texts(*texts: str) -> str:
-    """Pokusí se rozpoznat název obce/osady v normalizovaném tvaru."""
-    joined = " ".join(t for t in texts if t)
-    norm_j = normalize_ascii(joined)
-    # Odfiltruj správní / panský kontext (např. „Velkostatek Zábřeh“, „OÚ Šumperk“), aby nepřebil skutečnou obec
-    norm_j = re.sub(
-        r"\b(?:velkostatek\s+zabreh|panstvi\s+zabreh|okresni\s+urad\s+(?:zabreh|sumperk)|okresni\s+hejtmanstvi\s+(?:zabreh|sumperk)|(?:f\.\s*)?(?:ou|vs)\s+(?:zabreh|sumperk)(?:\s+i)?)\b",
-        " ",
-        norm_j,
-    )
-    known = [
-        ("medelske", "Medelské"),
-        ("dreihofen", "Medelské"),
-        ("benkov", "Benkov"),
-        ("benke", "Benkov"),
-        ("dlouhomilov", "Dlouhomilov"),
-        ("lomigsdorf", "Dlouhomilov"),
-        ("lestina", "Leština"),
-        ("kolsov", "Kolšov"),
-        ("bludov", "Bludov"),
-        ("brnicko", "Brníčko"),
-        ("bratrusov", "Bratrušov"),
-        ("lesni albrechtice", "Lesní Albrechtice"),
-        ("olbersdorf", "Lesní Albrechtice"),
-        ("spalov", "Spálov"),
-        ("bukov", "Bukov"),
-        ("rozna", "Rožná"),
-        ("klokocuvek", "Klokočůvek"),
-        ("strazek", "Strážek"),
-        ("valterovice", "Valteřovice"),
-        ("neurazy", "Neurazy"),
-        ("sobesuky", "Soběsuky"),
-        ("zabreh", "Zábřeh"),
-        ("hulvaky", "Ostrava-Hulváky"),
-        ("lesnice", "Lesnice"),
-    ]
-    for needle, label in known:
-        if re.search(rf"\b{re.escape(needle)}\b", norm_j):
-            return label
-    # Obecný vzor „v Obci čp.“ nebo „obec Obec“
-    if m := re.search(r"(?:\bobec|\bves|\bv)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+(?:\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+)?)\s+čp\.", joined):
-        return normalize_settlement_name(m.group(1))
+    """Pokusí se rozpoznat název obce/osady v normalizovaném tvaru (po pořadí priority textů a pozici v textu)."""
+    for raw in texts:
+        if not raw:
+            continue
+        norm_t = normalize_ascii(raw)
+        # Odfiltruj správní / panský kontext (např. „Velkostatek Zábřeh“, „OÚ Šumperk“), aby nepřebil skutečnou obec
+        norm_t = re.sub(
+            r"\b(?:velkostatek\s+zabreh|panstvi\s+zabreh|okresni\s+urad\s+(?:zabreh|sumperk)|okresni\s+hejtmanstvi\s+(?:zabreh|sumperk)|(?:f\.\s*)?(?:ou|vs)\s+(?:zabreh|sumperk)(?:\s+i)?)\b",
+            " ",
+            norm_t,
+        )
+        best: tuple[int, int, str] | None = None
+        for needle, label in _KNOWN_SETTLEMENTS_ASCII:
+            m = re.search(rf"\b{re.escape(needle)}\b", norm_t)
+            if m:
+                cand = (m.start(), -len(needle), label)
+                if best is None or cand < best:
+                    best = cand
+        if best is not None:
+            return best[2]
+        # Obecný vzor „v Obci čp.“ nebo „obec Obec“
+        if m := re.search(r"(?:\bobec|\bves|\bv)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+(?:\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+)?)\s+čp\.", raw):
+            return normalize_settlement_name(m.group(1))
     return ""
 
 

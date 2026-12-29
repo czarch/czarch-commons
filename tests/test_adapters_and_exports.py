@@ -11,7 +11,7 @@ import numpy as np
 from lxml import etree
 from PIL import Image, ImageDraw
 
-from czarch.adapters.common import extract_house_numbers
+from czarch.adapters.common import extract_house_numbers, extract_settlement_from_texts
 from czarch.adapters import (
     ingest_ceske_petrovice_project,
     ingest_dlouhomilov_project,
@@ -1458,6 +1458,67 @@ class TestAdaptersAndExports(unittest.TestCase):
                 self.assertNotIn("[Číslo domu]", tsv_z_lines[1])
             finally:
                 db.close()
+
+    def test_pr621_house_number_and_settlement_priority_fixes(self) -> None:
+        """Ověří regresní opravy z revize PR #621: hlavičkové Nr./Nro. před čp. děda/jiné obce, priorita obce před popisem svazku a sňatek ze dvou obcí."""
+        from czarch.exporters.csv_index import _normalize_index_settlement_and_house
+
+        # 1) be8461e4 sn. 74: Nr. 16 v hlavičce nesmí přebít Dittersdorf N. 47 / čp. 47 v shrnutí
+        sn74_orig = (
+            "[Datum] Fol. 35, Olbersdorf anno 1846; Januar 11. geboren / 12. getauft; Nr. 16\n"
+            "[Jméno] Joseph – kath., männl., ehelich\n"
+            "[Vater] Johann Gebauer, Bauer in Olbersdorf\n"
+            "[Mutter] Maria, Tochter des + Johann Malar, Bauers in Dittersdorf N. 47"
+        )
+        sn74_summary = "Josef, narozen 11. 1. 1846 v Lesních Albrechticích. Matka dcera sedláka v Dětřichovicích čp. 47."
+        self.assertEqual(extract_house_numbers(sn74_orig, sn74_summary)[0], "16")
+        self.assertEqual(_normalize_index_settlement_and_house("Lesní Albrechtice", sn74_orig, "47"), ("Lesní Albrechtice", "16"))
+
+        # 2) be8461e4 sn. 78: Nr. 7 v hlavičce nesmí přebít čp. 19 děda v [Vater] a shrnutí
+        sn78_orig = (
+            "[Datum] Fol. 39, Olbersdorf anno 1847; Juni 2.; Nr. 7\n"
+            "[Jméno] Francisca – kath., weibl., ehelich\n"
+            "[Vater] Anton Burdik, Halbbauer in Olbersdorf, Sohn des Johann Burdik, Ausgedingers in Olbersdorf Nro 19\n"
+            "[Mutter] Josepha, Tochter des Georg Feglar, Halbbauers in Olbersdorf Nro 7"
+        )
+        sn78_summary = "Františka, otec syn výminkáře v Albrechticích čp. 19, matka dcera pololáníka v Albrechticích čp. 7."
+        self.assertEqual(extract_house_numbers(sn78_orig, sn78_summary)[0], "7")
+        self.assertEqual(_normalize_index_settlement_and_house("Lesní Albrechtice", sn78_orig, "19"), ("Lesní Albrechtice", "7"))
+
+        # 3) be979e58 sn. 147: `Pag. 54, Nro. 9` v knize nesmí přebít `[Číslo domu] 22.`
+        sn147_orig = (
+            "[Kniha a strana] Dlouhomilov 1878. Sterbregister., Pag. 54, Nro. 9\n"
+            "[Úmrtí a pohřeb] 1878. Prosinec 9. zemřel\n"
+            "[Číslo domu] 22.\n"
+            "[Zemřelý] Peter Dvořák"
+        )
+        self.assertEqual(extract_house_numbers(sn147_orig)[0], "22")
+        self.assertEqual(_normalize_index_settlement_and_house("Dlouhomilov", sn147_orig, "9"), ("Dlouhomilov", "22"))
+
+        # 4) be97aee8 sn. 34: „v Lesnici“ v názvu zápisu nesmí přebít „Kolšov“ v popisu svazku
+        self.assertEqual(
+            extract_settlement_from_texts(
+                "Křest Karla Berky v Lesnici (1884)",
+                "[Čp.] 8\n[Matka] Anna, dcera Jana Berky v Lesnici",
+                "Oddíly po obcích; Kolšov kolem sn. 170; Lesnice od sn. 2",
+            ),
+            "Lesnice",
+        )
+
+        # 5) be94aeb4 sn. 105: Sňatek se dvěma domy `Haus Numer 180 / 148` a dvěma obcemi (Spálov / Potštát)
+        sn105_orig = (
+            "[O Potštát 1786–1856, Pag. 44] 1851 Juni den 10ten; Jo. Lohner, Parochus; Haus Numer 180 / 148\n"
+            "[Bräutigam] Johann Rambossek, Tabak-Verschleißer in Sponau, Sohn des + Josef Rambossek in Konitz\n"
+            "[Braut] Aloisia, Tochter des Karl Hofmann, Webermeisters in Bodenstadt"
+        )
+        self.assertEqual(
+            extract_settlement_from_texts("První sňatek Jana Rambosska v Potštátě (1851)", sn105_orig),
+            "Potštát",
+        )
+        self.assertEqual(
+            _normalize_index_settlement_and_house("", sn105_orig, "180"),
+            ("Spálov 180 (ženich); Potštát 148 (nevěsta)", ""),
+        )
 
 
 if __name__ == "__main__":

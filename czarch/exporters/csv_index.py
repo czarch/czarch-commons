@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from ..adapters.common import extract_settlement_from_texts
 from ..citations import format_archival_citation
 from ..contributions import infer_volume_type
 from ..db import CzarchDB
@@ -791,6 +792,7 @@ def _format_verbatim_text_for_index(orig_text: str, scan_index: int | None = Non
 
 
 _INDEX_SETTLEMENT_LOCATIVE_MAP: dict[str, str] = {
+    "albrechticích": "Lesní Albrechtice",
     "barnově": "Barnov",
     "bratrušíně": "Bratrušín",
     "bratrušově": "Bratrušov",
@@ -801,9 +803,12 @@ _INDEX_SETTLEMENT_LOCATIVE_MAP: dict[str, str] = {
     "dolní vsi": "Dolní Ves",
     "kalech": "Kaly",
     "konici": "Konice",
+    "lesnici": "Lesnice",
     "leštině": "Leština",
     "neurazech": "Neurazy",
     "polánce": "Polánka",
+    "potštátě": "Potštát",
+    "potštátu": "Potštát",
     "rožné": "Rožná",
     "spálově": "Spálov",
     "srbech": "Srby",
@@ -813,10 +818,45 @@ _INDEX_SETTLEMENT_LOCATIVE_MAP: dict[str, str] = {
 
 
 def _normalize_index_settlement_and_house(sett: str, orig_text: str, house: str) -> tuple[str, str]:
-    """Převede lokál názvu obce do 1. pádu a upřesní obec i čp. podle explicitní rubriky `[Číslo domu]` / `[Ženich - číslo domu]`."""
+    """Převede lokál názvu obce do 1. pádu a upřesní obec i čp. podle hlavičky a explicitních rubrik v `orig_text`."""
     s = _clean_public_text(sett)
     h = _clean_public_text(house)
     if orig_text:
+        # Hlavičkové řádky před rodiči / kmotry / přípisy (pro bezpečné ověření čp. v hlavičce)
+        header_lines: list[str] = []
+        for raw_line in orig_text.splitlines():
+            if re.match(
+                r"^\s*\[(?:Otec|Vater|Des Vaters|Matka|Mutter|Der Mutter|Kmotři|Pathen|"
+                r"Svědkové|Svědci|Beystände|Beistände|Přílohy|Doklady|Přípisy?|Okraj)\b",
+                raw_line,
+                re.I,
+            ):
+                break
+            header_lines.append(raw_line)
+        header_chunk = "\n".join(header_lines)
+
+        # 0) Sňatek se dvěma čísly domů v hlavičce (např. `Haus Numer 180 / 148`) a dvěma různými obcemi ženicha/nevěsty
+        if m_dual := re.search(
+            r"\bHaus[-\s]*(?:Nro?|Numer)\.?\s*(\d+[a-z]?)\s*/\s*(\d+[a-z]?)\b",
+            header_chunk,
+            re.I,
+        ):
+            h_g, h_b = m_dual.group(1).strip(), m_dual.group(2).strip()
+            mg = re.search(r"^\s*\[(?:Bräutigam|Ženich)\]\s*(.+)$", orig_text, re.I | re.M)
+            mb = re.search(r"^\s*\[(?:Braut|Nevěsta)\]\s*(.+)$", orig_text, re.I | re.M)
+            g_lead = re.split(r"\b(?:Sohn\s+des|syn\s+po|syn)\b", mg.group(1), maxsplit=1, flags=re.I)[0] if mg else ""
+            b_lead = mb.group(1) if mb else ""
+            s_g = extract_settlement_from_texts(g_lead)
+            s_b = extract_settlement_from_texts(b_lead)
+            if s_g and s_b and s_g != s_b:
+                return f"{s_g} {h_g} (ženich); {s_b} {h_b} (nevěsta)", ""
+            if s_b and not s:
+                s = s_b
+                h = h_b
+            elif s_g and not s:
+                s = s_g
+                h = h_g
+
         if m := re.search(
             r"\[(?:Ženich\s*[-–]\s*číslo\s+domu|Bräutigam\s*[-–]\s*Haus[-\s]*Nro?\.?)\]\s*(\d+[a-z]?)\.?\s*(?:v|ve|in)?\s*([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž\s-]{2,28})?",
             orig_text,
@@ -830,15 +870,40 @@ def _normalize_index_settlement_and_house(sett: str, orig_text: str, house: str)
                 elif cand_s:
                     s = cand_s
         elif m := re.search(
-            r"\[(?:Číslo\s+domu|Místo)\]\s*([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž -]{2,28}?)(?:\s+(?:čp\.?|č\.)\s*(\d+[a-z]?)|\s*$|\n)",
+            r"\[(?:Číslo\s+domu|Místo)\]\s*([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž -]{2,28}?)(?:\s+(?:čp\.?|č\.|No\.?|Nr\.?)\s*(\d+[a-z]?)|\s*$|\n)",
             orig_text,
         ):
             cand = m.group(1).strip(" \r\n\t,;:-–")
-            if cand and not re.match(r"^(?:čp|č|haus|nro|nr)\b", cand, re.I):
-                s = cand
+            if cand and not re.match(r"^(?:čp|č|haus|nro|nr|no)\b", cand, re.I):
+                cand_norm = extract_settlement_from_texts(cand) or cand
+                s = cand_norm
             if m.group(2):
                 h = m.group(2).strip()
-        elif h and (
+        elif m := re.search(
+            r"^\s*\[(?:Číslo\s+domu|Čp\.?|Č\.\s*d\.?|Haus[-\s]*(?:Nro?|Numer)\.?)\]\s*(?:(?:čp\.?|č\.\s*d\.?|č\.)\s*)?(\d+[a-z]?)\.?\b",
+            orig_text,
+            re.I | re.M,
+        ):
+            h = m.group(1).strip()
+        else:
+            # Explicitní číslo domu v hlavičce před `[Vater]`/`[Mutter]` (přebije chybně vytěžené čp. děda nebo jiné obce)
+            for hl in header_lines:
+                if re.match(r"^\s*\[(?:Ženich|Bräutigam|Nevěsta|Braut)\]", hl, re.I):
+                    break
+                body_hl = re.sub(r"^\s*\[[^\]]+\]\s*", "", hl)
+                body_hl = re.sub(r"\b(?:hebamme|bába|babka)\b.*$", "", body_hl, flags=re.I)
+                if mh := re.search(
+                    r"(?:\bHaus[-\s]*(?:Nro?|Numer)\.?|\bčíslo\s+domovní|\bčp\.?)\s*(\d+[a-z]?)(?!\s*/\s*\d)\b",
+                    body_hl,
+                    re.I,
+                ):
+                    h = mh.group(1).strip()
+                    break
+                if mh := re.search(r"(?:^|[;|]\s*)(?:Nr\.?|Nro\.?|No\.?)\s*(\d+[a-z]?)\b", body_hl, re.I):
+                    h = mh.group(1).strip()
+                    break
+
+        if h and (
             m := re.search(
                 rf"\b(?:v|ve)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+)\s+(?:čp\.?|č\.\s*d\.?)\s*{re.escape(h)}\b",
                 orig_text,
@@ -847,6 +912,8 @@ def _normalize_index_settlement_and_house(sett: str, orig_text: str, house: str)
             cand = m.group(1).strip()
             if cand.lower() in _INDEX_SETTLEMENT_LOCATIVE_MAP:
                 s = _INDEX_SETTLEMENT_LOCATIVE_MAP[cand.lower()]
+        if not s:
+            s = extract_settlement_from_texts(header_chunk, orig_text)
     if s.lower() in _INDEX_SETTLEMENT_LOCATIVE_MAP:
         s = _INDEX_SETTLEMENT_LOCATIVE_MAP[s.lower()]
     return s, h
@@ -1556,8 +1623,11 @@ def build_matriky_index_tsv_rows(
         if typ in _INDEX_LHUTA and yrs and max(yrs) > ref_year - _INDEX_LHUTA[typ]:
             continue
 
-        sett = _clean_public_text(e.get("settlement"))
-        house = _clean_public_text(e.get("house_number"))
+        sett, house = _normalize_index_settlement_and_house(
+            str(e.get("settlement") or ""),
+            str(e.get("merged_orig") or ""),
+            str(e.get("house_number") or ""),
+        )
         obec = f"{sett} {house}".strip() if sett and house else sett
         if _INDEX_OBEC_OSOBY_RE.match(obec):
             obec = ""
